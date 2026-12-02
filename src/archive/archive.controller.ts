@@ -98,6 +98,19 @@ export class ArchiveController {
     };
   }
 
+  @Post('restore/:id')
+  @Permission({
+    permission_resource: 'activities',
+    permission_action: 'update'
+  })
+  @Render('/archive')
+  async restoreHalaqaFromArchive(
+    @Body('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: { id: string }
+  ) {
+    this.archive.restore('halaqas', id, actor.id);
+  }
+
   @Post('activities')
   @Permission({
     permission_resource: 'activities',

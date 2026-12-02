@@ -9,6 +9,29 @@ export class ArchiveService {
     private readonly db: PrismaService,
     private readonly auth: AuthorizationService,
   ) {}
+
+  async restore(kind: 'terms' | 'halaqas' | 'activities', id: string, actorId: string) {
+    await this.db.$transaction(
+      async (tx) => {
+        const result =
+        kind === 'halaqas'?
+          await tx.halaqas.update({
+            where: {id},
+            data: {archivedAt: null}
+          }):
+        kind === 'activities'?
+          await tx.activities.update({
+            where: {id},
+            data: {archivedAt: null}
+          }) 
+        : await tx.terms.update({
+          where: {id},
+          data: {archivedAt: null}
+        })
+      }
+    )
+  }
+
   async list(actorId: string, type: string, search: string, page: number) {
     const can = (resource: string) =>
       this.auth.hasPermission(actorId, resource, 'read', 'CENTER_WIDE');
