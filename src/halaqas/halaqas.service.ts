@@ -41,7 +41,7 @@ export class HalaqasService {
     }
 
     const halaqa = await this.prisma.halaqas.findFirst({
-      where: { id, archivedAt: null, term: { archivedAt: null } },
+      where: { id, archivedAt: null },
       select: {
         id: true,
         name: true,
@@ -92,7 +92,7 @@ export class HalaqasService {
   async updateHalaqa(id: string, dto: createHalaqaDto, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.halaqas.findFirst({
-        where: { id, archivedAt: null, term: { archivedAt: null } },
+        where: { id, archivedAt: null },
         select: { id: true },
       });
       if (!current) {

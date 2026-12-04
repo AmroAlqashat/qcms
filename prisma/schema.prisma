@@ -160,12 +160,12 @@ model Halaqas {
   termId           String
   name             String
   meetingDays      Json
-  activities       Activities[]
   enrollments      Enrollments[]
   transfersFrom    HalaqaTransfers[]       @relation("TransferFrom")
   transfersTo      HalaqaTransfers[]       @relation("TransferTo")
   term             Terms                   @relation(fields: [termId], references: [id])
   staffAssignments StaffClassAssignments[]
+  halaqaActivities HalaqaActivities[]
 }
 
 model Activities {
@@ -176,13 +176,22 @@ model Activities {
   formClosesAt     DateTime?
   name             String
   level            ActivityLevel
-  halaqaId         String?
+  isCenterWide     Boolean
   date             DateTime
   location         String                     @db.VarChar(200)
-  halaqa           Halaqas?                   @relation(fields: [halaqaId], references: [id])
   form             Forms                      @relation(fields: [formId], references: [id])
   participants     ActivityParticipants[]
   staffAssignments StaffActivityAssignments[]
+  halaqaActivities HalaqaActivities[]
+}
+
+model HalaqaActivities {
+  activityId String
+  halaqaId   String
+  activity   Activities @relation(fields: [activityId], references: [id])
+  halaqa     Halaqas    @relation(fields: [halaqaId], references: [id])
+
+  @@unique([activityId, halaqaId])
 }
 
 model Forms {

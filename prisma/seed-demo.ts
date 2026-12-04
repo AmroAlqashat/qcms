@@ -783,7 +783,7 @@ async function main() {
       key: 'trip',
       name: 'رحلة إلى الحديقة',
       level: ActivityLevel.CENTER_WIDE,
-      halaqaId: null,
+      halaqaIds: [],
       date: at(10, '09:00'),
       isFormEnabled: true,
       formClosesAt: at(7, '23:00'),
@@ -794,7 +794,7 @@ async function main() {
       key: 'contest',
       name: 'مسابقة الحفظ',
       level: ActivityLevel.HALAQA_SPECIFIC,
-      halaqaId: halaqas.abuBakr,
+      halaqaIds: [halaqas.abuBakr],
       date: at(6, '17:00'),
       isFormEnabled: true,
       formClosesAt: null,
@@ -805,7 +805,7 @@ async function main() {
       key: 'lecture',
       name: 'محاضرة آداب طالب العلم',
       level: ActivityLevel.CENTER_WIDE,
-      halaqaId: null,
+      halaqaIds: [],
       date: at(4, '18:00'),
       isFormEnabled: false,
       formClosesAt: null,
@@ -816,7 +816,7 @@ async function main() {
       key: 'sports',
       name: 'اليوم الرياضي',
       level: ActivityLevel.CENTER_WIDE,
-      halaqaId: null,
+      halaqaIds: [],
       date: at(5, '08:00'),
       isFormEnabled: true,
       formClosesAt: at(-1, '23:00'),
@@ -827,7 +827,7 @@ async function main() {
       key: 'yesterday',
       name: 'لقاء أولياء الأمور',
       level: ActivityLevel.CENTER_WIDE,
-      halaqaId: null,
+      halaqaIds: [],
       date: at(-1, '18:00'),
       isFormEnabled: true,
       formClosesAt: null,
@@ -838,7 +838,7 @@ async function main() {
       key: 'today',
       name: 'جلسة مراجعة اليوم',
       level: ActivityLevel.HALAQA_SPECIFIC,
-      halaqaId: halaqas.abuBakr,
+      halaqaIds: [halaqas.abuBakr],
       date: at(0, '23:59'),
       isFormEnabled: true,
       formClosesAt: null,
@@ -849,7 +849,7 @@ async function main() {
       key: 'archived',
       name: 'نشاط مؤرشف',
       level: ActivityLevel.CENTER_WIDE,
-      halaqaId: null,
+      halaqaIds: [],
       date: at(-20, '18:00'),
       isFormEnabled: false,
       formClosesAt: null,
@@ -860,7 +860,7 @@ async function main() {
       key: 'oldTerm',
       name: 'نشاط حلقة الفصل الماضي',
       level: ActivityLevel.HALAQA_SPECIFIC,
-      halaqaId: halaqas.old,
+      halaqaIds: [halaqas.old],
       date: at(8, '17:00'),
       isFormEnabled: true,
       formClosesAt: null,
@@ -872,14 +872,30 @@ async function main() {
   for (const [index, row] of activityRows.entries()) {
     const activityId = id('0ac7', index + 1);
     // `key` and `note` are only for this file and the summary table.
-    const { key, note, ...fields } = row;
+    const { key, note, halaqaIds, ...fields } = row;
     void note;
-    const data = { ...fields, location: 'مسجد المركز', formId: DEMO_FORM_ID };
+    const data = {
+      ...fields,
+      isCenterWide: fields.level === ActivityLevel.CENTER_WIDE,
+      location: 'مسجد المركز',
+      formId: DEMO_FORM_ID,
+    };
     await prisma.activities.upsert({
       where: { id: activityId },
       update: data,
       create: { id: activityId, ...data },
     });
+    await prisma.halaqaActivities.deleteMany({ where: { activityId } });
+    if (halaqaIds.length) {
+      await prisma.halaqaActivities.createMany({
+        data: halaqaIds.map(
+          (halaqaId: string): { activityId: string; halaqaId: string } => ({
+            activityId,
+            halaqaId,
+          }),
+        ),
+      });
+    }
     activities[key] = activityId;
   }
 

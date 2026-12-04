@@ -3,6 +3,24 @@ import { Prisma } from '@prisma/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { PrismaService } from '../prisma/prisma.service';
 
+export type ArchiveListRow = {
+  id: string;
+  name: string;
+  kind: 'terms' | 'halaqas' | 'activities';
+  archivedAt: Date;
+  directlyArchived: boolean;
+  halaqaId: string | null;
+  halaqaIds: string[];
+  halaqaName: string | null;
+  termKey: string | null;
+  termName: string | null;
+  label: string;
+  date: string;
+  canRestore: boolean;
+  groupOnly: boolean;
+  children: ArchiveListRow[];
+};
+
 @Injectable()
 export class ArchiveService {
   constructor(
@@ -10,26 +28,17 @@ export class ArchiveService {
     private readonly auth: AuthorizationService,
   ) {}
 
-  async restore(kind: 'terms' | 'halaqas' | 'activities', id: string, actorId: string) {
-    await this.db.$transaction(
-      async (tx) => {
-        const result =
-        kind === 'halaqas'?
-          await tx.halaqas.update({
-            where: {id},
-            data: {archivedAt: null}
-          }):
-        kind === 'activities'?
-          await tx.activities.update({
-            where: {id},
-            data: {archivedAt: null}
-          }) 
-        : await tx.terms.update({
-          where: {id},
-          data: {archivedAt: null}
-        })
+  async restore(kind: 'terms' | 'halaqas' | 'activities', id: string) {
+    await this.db.$transaction(async (tx) => {
+      const data = { archivedAt: null };
+      if (kind === 'halaqas') {
+        await tx.halaqas.update({ where: { id }, data });
+      } else if (kind === 'activities') {
+        await tx.activities.update({ where: { id }, data });
+      } else {
+        await tx.terms.update({ where: { id }, data });
       }
-    )
+    });
   }
 
   async list(actorId: string, type: string, search: string, page: number) {
@@ -51,30 +60,120 @@ export class ArchiveService {
     const sources: Prisma.Sql[] = [];
     if (terms)
       sources.push(
-        Prisma.sql`SELECT id,"termId" AS name,'terms' AS kind,"archivedAt" FROM "Terms"`,
+        Prisma.sql`SELECT id,"termId" AS name,'terms' AS kind,"archivedAt",("archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",ARRAY[]::text[] AS "halaqaIds",NULL::text AS "halaqaName",id AS "termKey","termId" AS "termName" FROM "Terms"`,
       );
     if (halaqas || assignedHalaqas)
       sources.push(
-        Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId" WHERE ${halaqas} OR EXISTS(SELECT 1 FROM "StaffClassAssignments" s WHERE s."halaqaId"=h.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)`,
+        Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt",(h."archivedAt" IS NOT NULL) AS "directlyArchived",h.id AS "halaqaId",ARRAY[h.id]::text[] AS "halaqaIds",h.name AS "halaqaName",t.id AS "termKey",t."termId" AS "termName" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId" WHERE ${halaqas} OR EXISTS(SELECT 1 FROM "StaffClassAssignments" s WHERE s."halaqaId"=h.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)`,
       );
     if (activities || assignedActivities)
       sources.push(
-        Prisma.sql`SELECT a.id,a.name,'activities' AS kind,COALESCE(a."archivedAt",h."archivedAt",t."archivedAt") AS "archivedAt" FROM "Activities" a LEFT JOIN "Halaqas" h ON h.id=a."halaqaId" LEFT JOIN "Terms" t ON t.id=h."termId" WHERE ${activities} OR EXISTS(SELECT 1 FROM "StaffClassAssignments" s WHERE s."halaqaId"=h.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)`,
+        Prisma.sql`SELECT a.id,a.name,'activities' AS kind,COALESCE(a."archivedAt",CASE WHEN COUNT(h.id)>0 AND BOOL_AND(h."archivedAt" IS NOT NULL) THEN MAX(h."archivedAt") END) AS "archivedAt",(a."archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",COALESCE(array_agg(DISTINCT h.id) FILTER (WHERE h.id IS NOT NULL),ARRAY[]::text[]) AS "halaqaIds",NULL::text AS "halaqaName",NULL::text AS "termKey",NULL::text AS "termName" FROM "Activities" a LEFT JOIN "HalaqaActivities" ha ON ha."activityId"=a.id LEFT JOIN "Halaqas" h ON h.id=ha."halaqaId" WHERE (${activities} OR EXISTS(SELECT 1 FROM "HalaqaActivities" assignedHa JOIN "StaffClassAssignments" s ON s."halaqaId"=assignedHa."halaqaId" WHERE assignedHa."activityId"=a.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)) GROUP BY a.id,a.name,a."archivedAt"`,
       );
     const rows = sources.length
       ? await this.db.$queryRaw<
-          { id: string; name: string; kind: string; archivedAt: Date }[]
-        >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,kind,id LIMIT 26 OFFSET ${(page - 1) * 25}`
+          {
+            id: string;
+            name: string;
+            kind: 'terms' | 'halaqas' | 'activities';
+            archivedAt: Date;
+            directlyArchived: boolean;
+            halaqaId: string | null;
+            halaqaIds: string[];
+            halaqaName: string | null;
+            termKey: string | null;
+            termName: string | null;
+          }[]
+        >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`
       : [];
+    const [canRestoreTerms, canRestoreHalaqas, canRestoreActivities] =
+      await Promise.all([
+        this.auth.hasPermission(actorId, 'terms', 'update', 'CENTER_WIDE'),
+        this.auth.hasPermission(actorId, 'halaqas', 'update', 'CENTER_WIDE'),
+        this.auth.hasPermission(actorId, 'activities', 'update', 'CENTER_WIDE'),
+      ]);
     const link = (n: number) =>
       '/archive?' +
       new URLSearchParams({ type, q: search, page: String(n) }).toString();
+    const formattedRows: ArchiveListRow[] = rows.slice(0, 25).map((row) => ({
+      ...row,
+      label: { terms: 'فصل', halaqas: 'حلقة', activities: 'نشاط' }[row.kind],
+      date: row.archivedAt.toLocaleDateString('ar-JO'),
+      canRestore:
+        row.directlyArchived &&
+        (row.kind === 'terms'
+          ? canRestoreTerms
+          : row.kind === 'halaqas'
+            ? canRestoreHalaqas
+            : canRestoreActivities),
+      groupOnly: false,
+      children: [],
+    }));
+    const halaqasById = new Map(
+      formattedRows
+        .filter((row) => row.kind === 'halaqas')
+        .map((row) => [row.id, row]),
+    );
+    const visibleRows = formattedRows.filter((row) => {
+      if (type !== '' || row.kind !== 'activities' || !row.halaqaIds.length) {
+        return true;
+      }
+      const parents = row.halaqaIds
+        .map((halaqaId) => halaqasById.get(halaqaId))
+        .filter((parent): parent is ArchiveListRow => parent !== undefined);
+      if (!parents.length) return true;
+      parents.forEach((parent) => parent.children.push(row));
+      return false;
+    });
+    const termGroups = new Map<string, ArchiveListRow>();
+    for (const row of visibleRows) {
+      if (row.kind === 'terms' && row.termKey) {
+        termGroups.set(row.termKey, row);
+      }
+    }
+    for (const row of visibleRows) {
+      if (
+        row.kind !== 'halaqas' ||
+        !row.termKey ||
+        (type !== '' && type !== 'halaqas')
+      ) {
+        continue;
+      }
+      let term = termGroups.get(row.termKey);
+      if (!term) {
+        term = {
+          id: row.termKey,
+          name: row.termName ?? 'فصل',
+          kind: 'terms',
+          archivedAt: row.archivedAt,
+          directlyArchived: false,
+          halaqaId: null,
+          halaqaIds: [],
+          halaqaName: null,
+          termKey: row.termKey,
+          termName: row.termName,
+          label: 'فصل',
+          date: row.date,
+          canRestore: false,
+          groupOnly: true,
+          children: [],
+        };
+        termGroups.set(row.termKey, term);
+        visibleRows.push(term);
+      }
+      term.children.push(row);
+    }
+    const groupedRows =
+      type === '' || type === 'halaqas'
+        ? visibleRows.filter(
+            (row) =>
+              row.kind !== 'halaqas' ||
+              !row.termKey ||
+              !termGroups.has(row.termKey),
+          )
+        : visibleRows;
     return {
-      rows: rows.slice(0, 25).map((row) => ({
-        ...row,
-        label: { terms: 'فصل', halaqas: 'حلقة', activities: 'نشاط' }[row.kind],
-        date: row.archivedAt.toLocaleDateString('ar-JO'),
-      })),
+      rows: groupedRows,
       canArchiveActivities: await this.auth.hasPermission(
         actorId,
         'activities',
@@ -106,13 +205,7 @@ export class ArchiveService {
   async options(kind: 'terms' | 'halaqas' | 'activities') {
     if (kind === 'activities')
       return this.db.activities.findMany({
-        where: {
-          archivedAt: null,
-          OR: [
-            { halaqaId: null },
-            { halaqa: { archivedAt: null, term: { archivedAt: null } } },
-          ],
-        },
+        where: { archivedAt: null },
         select: { id: true, name: true },
         orderBy: { date: 'desc' },
       });
@@ -126,7 +219,7 @@ export class ArchiveService {
       ).map((t) => ({ id: t.id, name: t.termId }));
     return (
       await this.db.halaqas.findMany({
-        where: { archivedAt: null, term: { archivedAt: null } },
+        where: { archivedAt: null },
         select: { id: true, name: true, term: { select: { termId: true } } },
         orderBy: { name: 'asc' },
       })
@@ -146,12 +239,6 @@ export class ArchiveService {
                 where: {
                   id,
                   archivedAt: null,
-                  OR: [
-                    { halaqaId: null },
-                    {
-                      halaqa: { archivedAt: null, term: { archivedAt: null } },
-                    },
-                  ],
                 },
                 data,
               })
@@ -161,11 +248,98 @@ export class ArchiveService {
                   data,
                 })
               : await tx.halaqas.updateMany({
-                  where: { id, archivedAt: null, term: { archivedAt: null } },
+                  where: { id, archivedAt: null },
                   data,
                 });
         if (!result.count)
           throw new NotFoundException('السجل غير موجود أو مؤرشف');
+
+        if (kind === 'terms') {
+          const halaqasToArchive = await tx.halaqas.findMany({
+            where: { termId: id, archivedAt: null },
+            select: { id: true },
+          });
+
+          await tx.halaqas.updateMany({
+            where: { termId: id, archivedAt: null },
+            data,
+          });
+          const activitiesToArchive = await tx.activities.findMany({
+            where: {
+              archivedAt: null,
+              halaqaActivities: {
+                some: { halaqa: { termId: id } },
+                every: { halaqa: { archivedAt: { not: null } } },
+              },
+            },
+            select: { id: true },
+          });
+          await tx.activities.updateMany({
+            where: {
+              archivedAt: null,
+              halaqaActivities: {
+                some: { halaqa: { termId: id } },
+                every: { halaqa: { archivedAt: { not: null } } },
+              },
+            },
+            data,
+          });
+          if (halaqasToArchive.length) {
+            await tx.auditEvents.createMany({
+              data: halaqasToArchive.map(({ id: targetId }) => ({
+                actorId,
+                targetId,
+                targetType: 'HALAQA' as const,
+                actionType: 'HALAQA_ARCHIVED' as const,
+                isSuccess: true,
+              })),
+            });
+          }
+          if (activitiesToArchive.length) {
+            await tx.auditEvents.createMany({
+              data: activitiesToArchive.map(({ id: targetId }) => ({
+                actorId,
+                targetId,
+                targetType: 'ACTIVITY' as const,
+                actionType: 'ACTIVITY_ARCHIVED' as const,
+                isSuccess: true,
+              })),
+            });
+          }
+        } else if (kind === 'halaqas') {
+          const activitiesToArchive = await tx.activities.findMany({
+            where: {
+              archivedAt: null,
+              halaqaActivities: {
+                some: { halaqaId: id },
+                every: { halaqa: { archivedAt: { not: null } } },
+              },
+            },
+            select: { id: true },
+          });
+          await tx.activities.updateMany({
+            where: {
+              archivedAt: null,
+              halaqaActivities: {
+                some: { halaqaId: id },
+                every: { halaqa: { archivedAt: { not: null } } },
+              },
+            },
+            data,
+          });
+          if (activitiesToArchive.length) {
+            await tx.auditEvents.createMany({
+              data: activitiesToArchive.map(({ id: targetId }) => ({
+                actorId,
+                targetId,
+                targetType: 'ACTIVITY' as const,
+                actionType: 'ACTIVITY_ARCHIVED' as const,
+                isSuccess: true,
+              })),
+            });
+          }
+        }
+
         await tx.auditEvents.create({
           data: {
             actorId,

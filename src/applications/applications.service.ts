@@ -66,7 +66,8 @@ export class ApplicationsService {
             isFormEnabled: true,
             formClosesAt: true,
             date: true,
-            halaqaId: true,
+            isCenterWide: true,
+            halaqaActivities: { select: { halaqaId: true } },
             form: { select: { form: true } },
           },
         });
@@ -81,13 +82,16 @@ export class ApplicationsService {
           where: {
             nationalId: dto.nationalId,
             dateOfBirth: new Date(`${dto.dateOfBirth}T00:00:00.000Z`),
-            ...(activity.halaqaId
+            ...(!activity.isCenterWide && activity.halaqaActivities.length
               ? {
                   enrollments: {
                     some: {
-                      halaqaId: activity.halaqaId,
+                      halaqaId: {
+                        in: activity.halaqaActivities.map(
+                          ({ halaqaId }) => halaqaId,
+                        ),
+                      },
                       endedAt: null,
-                      halaqa: { archivedAt: null, term: { archivedAt: null } },
                     },
                   },
                 }

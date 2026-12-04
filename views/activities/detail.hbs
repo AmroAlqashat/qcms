@@ -50,7 +50,7 @@
       </div>
       <div class="flex items-start gap-3 rounded-xl bg-slate-50 p-4">
         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#287a73] shadow-sm">{{> ui/icon name="users"}}</span>
-        <div class="min-w-0"><dt class="text-xs text-slate-500">الحلقة</dt><dd class="mt-1 break-words text-sm font-bold">{{#if activity.halaqa}}{{activity.halaqa.name}}{{else}}كل المركز{{/if}}</dd></div>
+        <div class="min-w-0"><dt class="text-xs text-slate-500">الحلقات</dt><dd class="mt-1 break-words text-sm font-bold">{{#if activity.halaqaActivities.length}}{{#each activity.halaqaActivities}}{{halaqa.name}} · الفصل {{halaqa.term.termId}}{{#unless @last}}، {{/unless}}{{/each}}{{else}}كل المركز{{/if}}</dd></div>
       </div>
       <div class="flex items-start gap-3 rounded-xl bg-slate-50 p-4">
         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#287a73] shadow-sm">{{> ui/icon name="user"}}</span>

@@ -130,10 +130,9 @@ export class ActivitiesController {
       id,
       scope,
     );
-    const archived = !!(
-      activity.archivedAt ||
-      activity.halaqa?.archivedAt ||
-      activity.halaqa?.term.archivedAt
+    const archived = !!activity.archivedAt;
+    const activityHalaqaIds = activity.halaqaActivities.map(
+      ({ halaqaId }) => halaqaId,
     );
     const permits = async (action: string) =>
       (await this.authorizationService.hasPermission(
@@ -142,14 +141,14 @@ export class ActivitiesController {
         action,
         ScopeType.CENTER_WIDE,
       )) ||
-      (!!activity.halaqaId &&
+      (activityHalaqaIds.length > 0 &&
         (await this.authorizationService.hasPermission(
           actor.id,
           'activity_participants',
           action,
           ScopeType.ASSIGNED_CLASS,
         )) &&
-        (await this.activitiesService.isAssigned(actor.id, activity.halaqaId)));
+        (await this.activitiesService.isAssigned(actor.id, activityHalaqaIds)));
     return {
       canRegister: !archived && (await permits('create')),
       canAttend:
@@ -202,8 +201,7 @@ export class ActivitiesController {
   ) {
     this.activitiesService.assertCenterWideScope(scope);
     const a = await this.activitiesService.getActivityData(actor.id, id, scope);
-    if (a.archivedAt || a.halaqa?.archivedAt || a.halaqa?.term.archivedAt)
-      throw new NotFoundException('النشاط مؤرشف');
+    if (a.archivedAt) throw new NotFoundException('النشاط مؤرشف');
     const local = (d: Date) =>
       new Intl.DateTimeFormat('sv-SE', {
         timeZone: 'Asia/Amman',
@@ -223,7 +221,14 @@ export class ActivitiesController {
       time,
       closeDate: a.formClosesAt ? local(a.formClosesAt) : '',
       forms: await this.activitiesService.getFormOptions(),
-      halaqas: await this.activitiesService.getActiveHalaqas(),
+      halaqas: (await this.activitiesService.getActiveHalaqas()).map(
+        (halaqa) => ({
+          ...halaqa,
+          selected: a.halaqaActivities.some(
+            ({ halaqaId }) => halaqaId === halaqa.id,
+          ),
+        }),
+      ),
       // Once someone registered, the form can't change (see saveActivity).
       isFormLocked: a.participants.length > 0,
       sectionTitle: 'تعديل النشاط',

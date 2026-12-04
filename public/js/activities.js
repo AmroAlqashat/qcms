@@ -2,7 +2,9 @@
   function syncActivityForm(form) {
     const selectedLevel = form.querySelector('[name="level"]:checked')?.value;
     const halaqaFields = form.querySelector('[data-activity-halaqa]');
-    const halaqaSelect = form.querySelector('[data-activity-halaqa-select]');
+    const halaqaCheckboxes = form.querySelectorAll(
+      '[data-activity-halaqa-checkbox]',
+    );
 
     if (!halaqaFields) return;
 
@@ -10,10 +12,12 @@
     halaqaFields.hidden = !requiresHalaqa;
     halaqaFields.disabled = !requiresHalaqa;
 
-    if (halaqaSelect) {
-      halaqaSelect.disabled = !requiresHalaqa;
-      halaqaSelect.required = requiresHalaqa;
-      if (!requiresHalaqa) halaqaSelect.value = '';
+    for (const checkbox of halaqaCheckboxes) {
+      checkbox.disabled = !requiresHalaqa;
+      checkbox.required =
+        requiresHalaqa &&
+        !form.querySelector('[data-activity-halaqa-checkbox]:checked') &&
+        checkbox === halaqaCheckboxes[0];
     }
   }
 
@@ -56,7 +60,13 @@
 
   document.addEventListener('change', (event) => {
     const form = event.target.closest('[data-activity-form]');
-    if (form && event.target.matches('[name="level"]')) syncActivityForm(form);
+    if (
+      form &&
+      (event.target.matches('[name="level"]') ||
+        event.target.matches('[data-activity-halaqa-checkbox]'))
+    ) {
+      syncActivityForm(form);
+    }
   });
 
   document.addEventListener('DOMContentLoaded', initialize);

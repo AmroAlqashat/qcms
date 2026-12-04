@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { Prisma, ScopeType } from '@prisma/client';
+import { ActivityLevel, Prisma, ScopeType } from '@prisma/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
 
 @Injectable()
@@ -33,12 +33,17 @@ export class ActivitiesService {
         id: true,
         name: true,
         level: true,
+        isCenterWide: true,
         location: true,
         date: true,
-        halaqa: {
+        halaqaActivities: {
           select: {
-            name: true,
-            term: { select: { termId: true } },
+            halaqa: {
+              select: {
+                name: true,
+                term: { select: { termId: true } },
+              },
+            },
           },
         },
         _count: {
@@ -72,7 +77,7 @@ export class ActivitiesService {
 
   async getActiveHalaqas() {
     return this.prisma.halaqas.findMany({
-      where: { archivedAt: null, term: { archivedAt: null } },
+      where: { archivedAt: null },
       select: {
         id: true,
         name: true,
@@ -94,25 +99,18 @@ export class ActivitiesService {
     actorId: string,
     id?: string,
   ) {
-    const { name, level, halaqaId, location, date } = createActivityDto;
+    const { name, level, halaqaIds, location, date } = createActivityDto;
 
     return this.prisma.$transaction(
       async (tx) => {
-        if (halaqaId) {
-          const halaqa = await tx.halaqas.findFirst({
-            where: {
-              id: halaqaId,
-              archivedAt: null,
-              term: { archivedAt: null },
-            },
-            select: { id: true },
+        const validHalaqas = await tx.halaqas.findMany({
+          where: { id: { in: halaqaIds }, archivedAt: null },
+          select: { id: true },
+        });
+        if (validHalaqas.length !== halaqaIds.length) {
+          throw new UnprocessableEntityException({
+            errors: { halaqaIds: 'اختر حلقات نشطة وصالحة' },
           });
-
-          if (!halaqa) {
-            throw new NotFoundException(
-              'الحلقة المحددة غير موجودة أو تتبع فصلًا مؤرشفًا',
-            );
-          }
         }
 
         const form = await tx.forms.findUnique({
@@ -132,9 +130,15 @@ export class ActivitiesService {
             : null,
           name,
           level,
+          isCenterWide: level === ActivityLevel.CENTER_WIDE,
           location,
           date: new Date(date + 'T' + createActivityDto.time + ':00+03:00'),
-          halaqaId: halaqaId ?? null,
+          halaqaActivities: {
+            ...(id ? { deleteMany: {} } : {}),
+            create: halaqaIds.map((halaqaId) => ({
+              halaqa: { connect: { id: halaqaId } },
+            })),
+          },
         };
         if (id) {
           const existing = await tx.activities.findFirst({
@@ -180,21 +184,21 @@ export class ActivitiesService {
 
   private readonly active = {
     archivedAt: null,
-    OR: [
-      { halaqaId: null },
-      { halaqa: { archivedAt: null, term: { archivedAt: null } } },
-    ],
   };
   private visibility(actorId: string, scope: ScopeType) {
     this.assertCenterWideOrAssignedClassScope(scope);
     return scope === ScopeType.CENTER_WIDE
       ? {}
       : {
-          halaqa: {
-            staffAssignments: {
-              some: {
-                staffId: actorId,
-                endedAt: null,
+          halaqaActivities: {
+            some: {
+              halaqa: {
+                staffAssignments: {
+                  some: {
+                    staffId: actorId,
+                    endedAt: null,
+                  },
+                },
               },
             },
           },
@@ -258,7 +262,9 @@ export class ActivitiesService {
       where: { id, ...this.visibility(actorId, scope) },
       include: {
         form: { select: { id: true, name: true } },
-        halaqa: { include: { term: true } },
+        halaqaActivities: {
+          include: { halaqa: { include: { term: true } } },
+        },
         participants: {
           select: {
             id: true,
@@ -274,24 +280,43 @@ export class ActivitiesService {
     if (!activity) throw new NotFoundException('النشاط غير موجود');
     return activity;
   }
-  async isAssigned(staffId: string, halaqaId: string) {
+  async isAssigned(staffId: string, halaqaIds: string[]) {
+    if (!halaqaIds.length) return false;
     return !!(await this.prisma.staffClassAssignments.findFirst({
-      where: { staffId, halaqaId, endedAt: null },
+      where: { staffId, halaqaId: { in: halaqaIds }, endedAt: null },
       select: { id: true },
     }));
   }
   async eligibleStudents(actorId: string, id: string, scope: ScopeType) {
     const activity = await this.prisma.activities.findFirst({
       where: { id, ...this.active, ...this.visibility(actorId, scope) },
-      select: { halaqaId: true, form: { select: { form: true } } },
+      select: {
+        halaqaActivities: { select: { halaqaId: true } },
+        form: { select: { form: true } },
+      },
     });
     if (!activity) throw new NotFoundException('النشاط غير متاح');
     const canRegisterCenterStudents = scope === ScopeType.CENTER_WIDE;
-    const listStudents = (halaqaId?: string) =>
+    const halaqaIds = activity.halaqaActivities.map(({ halaqaId }) => halaqaId);
+    const listStudents = (restrictToHalaqas: boolean) =>
       this.prisma.students.findMany({
         where: {
-          ...(halaqaId && {
-            enrollments: { some: { halaqaId, endedAt: null } },
+          ...(restrictToHalaqas && {
+            enrollments: {
+              some: {
+                halaqaId: { in: halaqaIds },
+                endedAt: null,
+                ...(scope === ScopeType.ASSIGNED_CLASS
+                  ? {
+                      halaqa: {
+                        staffAssignments: {
+                          some: { staffId: actorId, endedAt: null },
+                        },
+                      },
+                    }
+                  : {}),
+              },
+            },
           }),
           activityEntries: { none: { activityId: id } },
         },
@@ -299,13 +324,13 @@ export class ActivitiesService {
         orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
       });
     const [halaqaStudents, centerStudents] = await Promise.all([
-      activity.halaqaId ? listStudents(activity.halaqaId) : [],
-      canRegisterCenterStudents ? listStudents() : [],
+      halaqaIds.length ? listStudents(true) : [],
+      canRegisterCenterStudents ? listStudents(false) : [],
     ]);
     return {
       // The dialog renders this form so staff fill the same answers.
       formSchema: activity.form.form,
-      hasHalaqa: Boolean(activity.halaqaId),
+      hasHalaqa: halaqaIds.length > 0,
       canRegisterCenterStudents,
       halaqaStudents,
       centerStudents,
@@ -329,17 +354,26 @@ export class ActivitiesService {
           activity.form.form,
           dto.formAnswers,
         );
-        const { halaqaId } = activity;
+        const halaqaIds = (
+          await tx.halaqaActivities.findMany({
+            where: { activityId: id },
+            select: { halaqaId: true },
+          })
+        ).map(({ halaqaId }) => halaqaId);
         const student = await tx.students.findFirst({
           where: {
             id: dto.studentId,
-            ...(scope === ScopeType.ASSIGNED_CLASS && halaqaId
+            ...(scope === ScopeType.ASSIGNED_CLASS && halaqaIds.length
               ? {
                   enrollments: {
                     some: {
-                      halaqaId,
+                      halaqaId: { in: halaqaIds },
                       endedAt: null,
-                      halaqa: { archivedAt: null, term: { archivedAt: null } },
+                      halaqa: {
+                        staffAssignments: {
+                          some: { staffId: actorId, endedAt: null },
+                        },
+                      },
                     },
                   },
                 }

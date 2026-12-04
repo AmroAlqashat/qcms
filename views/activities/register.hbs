@@ -30,15 +30,15 @@
   {{/inline}}
   <div data-registration-tabs dir="rtl">
     <div role="tablist" aria-label="مصدر المشارك" class="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
-      <button type="button" role="tab" id="register-halaqa-tab" aria-controls="register-halaqa" aria-selected="{{#if hasHalaqa}}true{{else}}false{{/if}}" tabindex="{{#if hasHalaqa}}0{{else}}-1{{/if}}" class="min-h-11 rounded-lg px-1 text-sm font-bold aria-selected:bg-white aria-selected:text-[#287a73] aria-selected:shadow-sm disabled:cursor-not-allowed disabled:text-slate-500">طلاب الحلقة</button>
+      <button type="button" role="tab" id="register-halaqa-tab" aria-controls="register-halaqa" aria-selected="{{#if hasHalaqa}}true{{else}}false{{/if}}" tabindex="{{#if hasHalaqa}}0{{else}}-1{{/if}}" class="min-h-11 rounded-lg px-1 text-sm font-bold aria-selected:bg-white aria-selected:text-[#287a73] aria-selected:shadow-sm disabled:cursor-not-allowed disabled:text-slate-500">طلاب الحلقات المحددة</button>
       <button type="button" role="tab" id="register-center-tab" aria-controls="register-center" aria-selected="{{#if hasHalaqa}}false{{else}}true{{/if}}" tabindex="{{#if hasHalaqa}}-1{{else}}0{{/if}}" {{#unless canRegisterCenterStudents}}disabled title="يتطلب التسجيل صلاحية على مستوى المركز" {{/unless}}class="min-h-11 rounded-lg px-1 text-sm font-bold aria-selected:bg-white aria-selected:text-[#287a73] aria-selected:shadow-sm disabled:cursor-not-allowed disabled:text-slate-500">طلاب المركز</button>
       <button type="button" role="tab" id="register-guest-tab" aria-controls="register-guest" aria-selected="false" tabindex="-1" class="min-h-11 rounded-lg px-1 text-sm font-bold aria-selected:bg-white aria-selected:text-[#287a73] aria-selected:shadow-sm disabled:cursor-not-allowed disabled:text-slate-500">الضيوف</button>
     </div>
     <section role="tabpanel" id="register-halaqa" aria-labelledby="register-halaqa-tab" tabindex="0" {{#unless hasHalaqa}}hidden{{/unless}}>
       {{#if hasHalaqa}}
-        {{> student-picker students=halaqaStudents emptyMessage="لا يوجد طلاب متاحون للتسجيل من هذه الحلقة."}}
+        {{> student-picker students=halaqaStudents emptyMessage="لا يوجد طلاب متاحون للتسجيل من الحلقات المحددة."}}
       {{else}}
-        <p class="text-sm text-slate-600">هذا النشاط غير مرتبط بحلقة.</p>
+        <p class="text-sm text-slate-600">هذا النشاط غير مرتبط بحلقات.</p>
       {{/if}}
     </section>
     <section role="tabpanel" id="register-center" aria-labelledby="register-center-tab" tabindex="0" {{#if hasHalaqa}}hidden{{/if}}>

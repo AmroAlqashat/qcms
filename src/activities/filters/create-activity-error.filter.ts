@@ -30,6 +30,7 @@ export class CreateActivityErrorFilter implements ExceptionFilter {
         ? (details as { errors?: Record<string, string> }).errors
         : undefined;
     const activityId = this.stringValue(request.params.id);
+    const selectedHalaqaIds = this.stringArray(body.halaqaIds);
     const isHtmx = request.get('HX-Request') === 'true';
 
     if (isHtmx) {
@@ -56,7 +57,6 @@ export class CreateActivityErrorFilter implements ExceptionFilter {
           sectionTitle: activityId ? 'تعديل النشاط' : 'إنشاء نشاط',
           name: this.stringValue(body.name),
           level: this.stringValue(body.level) || 'CENTER_WIDE',
-          halaqaId: this.stringValue(body.halaqaId),
           time: this.stringValue(body.time),
           forms: await this.activitiesService.getFormOptions(),
           formId: this.stringValue(body.formId),
@@ -64,7 +64,12 @@ export class CreateActivityErrorFilter implements ExceptionFilter {
           closeDate: this.stringValue(body.closeDate),
           date: this.stringValue(body.date),
           location: this.stringValue(body.location),
-          halaqas: await this.activitiesService.getActiveHalaqas(),
+          halaqas: (await this.activitiesService.getActiveHalaqas()).map(
+            (halaqa) => ({
+              ...halaqa,
+              selected: selectedHalaqaIds.includes(halaqa.id),
+            }),
+          ),
           errors,
           error:
             errors || exception.getStatus() === 422
@@ -76,5 +81,11 @@ export class CreateActivityErrorFilter implements ExceptionFilter {
 
   private stringValue(value: unknown): string {
     return typeof value === 'string' ? value : '';
+  }
+
+  private stringArray(value: unknown): string[] {
+    if (Array.isArray(value))
+      return value.filter((item): item is string => typeof item === 'string');
+    return typeof value === 'string' && value ? [value] : [];
   }
 }

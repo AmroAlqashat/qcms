@@ -4,10 +4,12 @@ import {
   IsDateString,
   IsEnum,
   IsNotEmpty,
+  IsUUID,
   IsString,
   Matches,
+  ArrayUnique,
+  IsArray,
   IsIn,
-  IsUUID,
   ValidateIf,
   MaxLength,
   Validate,
@@ -17,17 +19,22 @@ import {
   isUUID,
 } from 'class-validator';
 
-@ValidatorConstraint({ name: 'activityHalaqa', async: false })
-class ActivityHalaqa implements ValidatorConstraintInterface {
+@ValidatorConstraint({ name: 'activityHalaqas', async: false })
+class ActivityHalaqas implements ValidatorConstraintInterface {
   validate(value: unknown, args: ValidationArguments): boolean {
     const { level } = args.object as CreateActivityDto;
 
     if (level === ActivityLevel.HALAQA_SPECIFIC) {
-      return typeof value === 'string' && isUUID(value);
+      return (
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((id) => typeof id === 'string' && isUUID(id, '4')) &&
+        new Set(value).size === value.length
+      );
     }
 
     if (level === ActivityLevel.CENTER_WIDE) {
-      return value === undefined;
+      return Array.isArray(value) && value.length === 0;
     }
 
     // IsEnum reports an invalid level separately.
@@ -38,8 +45,8 @@ class ActivityHalaqa implements ValidatorConstraintInterface {
     const { level } = args.object as CreateActivityDto;
 
     return level === ActivityLevel.HALAQA_SPECIFIC
-      ? 'يجب اختيار حلقة صالحة للنشاط الخاص بحلقة'
-      : 'لا يمكن ربط نشاط المركز بحلقة محددة';
+      ? 'يجب اختيار حلقة واحدة على الأقل للنشاط الخاص بحلقات'
+      : 'لا يمكن ربط نشاط المركز بحلقات محددة';
   }
 }
 
@@ -54,11 +61,14 @@ export class CreateActivityDto {
   @IsEnum(ActivityLevel, { message: 'نوع النشاط غير صالح' })
   level!: ActivityLevel;
 
-  @Transform(({ value }: { value: unknown }) =>
-    value === '' ? undefined : value,
-  )
-  @Validate(ActivityHalaqa)
-  halaqaId?: string;
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === undefined || value === null || value === '') return [];
+    return Array.isArray(value) ? value.map((item: unknown) => item) : [value];
+  })
+  @IsArray({ message: 'اختيارات الحلقات غير صالحة' })
+  @ArrayUnique({ message: 'لا يمكن اختيار الحلقة أكثر من مرة' })
+  @Validate(ActivityHalaqas)
+  halaqaIds: string[] = [];
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'يجب إدخال تاريخ النشاط بصيغة صحيحة',

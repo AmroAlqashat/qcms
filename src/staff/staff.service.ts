@@ -751,7 +751,7 @@ export class StaffService {
 
   async getStaffHalaqaAssignmentOptions(staffId: string) {
     const halaqas = await this.prisma.halaqas.findMany({
-      where: { archivedAt: null, term: { archivedAt: null } },
+      where: { archivedAt: null },
       select: {
         id: true,
         name: true,
@@ -795,21 +795,18 @@ export class StaffService {
           where: {
             id: { in: uniqueHalaqaIds },
             archivedAt: null,
-            term: { archivedAt: null },
           },
           select: { id: true },
         });
         if (activeHalaqas.length !== uniqueHalaqaIds.length) {
-          throw new BadRequestException(
-            'اختر حلقات نشطة مرتبطة بفصول غير مؤرشفة',
-          );
+          throw new BadRequestException('اختر حلقات نشطة');
         }
 
         const activeAssignments = await tx.staffClassAssignments.findMany({
           where: {
             staffId,
             endedAt: null,
-            halaqa: { archivedAt: null, term: { archivedAt: null } },
+            halaqa: { archivedAt: null },
           },
         });
         const assignedIds = new Set(
