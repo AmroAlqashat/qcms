@@ -57,6 +57,11 @@ export class AuthService {
       return `/staff/${staff.id}`;
     }
 
+    
+    //inactive account
+    if(staff.status === StaffStatus.INACTIVE)
+      throw new UnauthorizedException('staff is inactive')
+
     // Onboarding
     if (staff.status === StaffStatus.PENDING && staff.mustChangePassword) {
       await regenerateSession(request);
@@ -67,7 +72,6 @@ export class AuthService {
         step: 'VERIFY_OTP',
         startedAt: Date.now(),
       };
-
       await saveSession(request);
       return '/auth/onboarding/verify-otp';
     }
