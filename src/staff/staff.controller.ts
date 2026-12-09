@@ -49,6 +49,7 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { ScopeType } from '@prisma/client';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { UpdateStaffActivitiesDto } from './dto/update-staff-activity.dto';
 
 @Controller('staff')
 export class StaffController {
@@ -679,6 +680,18 @@ export class StaffController {
       ? await this.staffService.getStaffHalaqaAssignmentOptions(id)
       : [];
 
+    const canAssignActivities =
+      !staff.isSuperAdmin &&
+      (await this.authorizationService.hasPermission(
+        actor.id,
+        'staff_activity_assignments',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ));
+    const activityAssignmentOptions = canAssignActivities
+      ? await this.staffService.getStaffActivityAssignmentOptions(id)
+      : [];
+
     return {
       staff: {
         ...staff,
@@ -716,8 +729,10 @@ export class StaffController {
           !staff.isDeleted &&
           !staff.isSuperAdmin,
         canAssignHalaqas,
+        canAssignActivities,
       },
       halaqaAssignmentOptions,
+      activityAssignmentOptions,
       effectivePermissionCount: staff.effectivePermissionCount,
       activeNav: 'staff',
     };
@@ -739,6 +754,32 @@ export class StaffController {
     await this.staffService.updateStaffHalaqaAssignments(
       id,
       dto.halaqaIds ?? [],
+      actor.id,
+      actorEndpointPermissionScope,
+    );
+    const location = `/staff/${id}`;
+    if (request.get('HX-Request') === 'true') {
+      return response.setHeader('HX-Redirect', location).status(204).end();
+    }
+    return response.redirect(303, location);
+  }
+
+  @Post(':id/activities')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'staff_activity_assignments',
+  })
+  async updateStaffActivityAssignments(
+    @Param('id') id: string,
+    @Body() dto: UpdateStaffActivitiesDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    await this.staffService.updateStaffActivityAssignments(
+      id,
+      dto.activityIds ?? [],
       actor.id,
       actorEndpointPermissionScope,
     );

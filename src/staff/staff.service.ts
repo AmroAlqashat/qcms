@@ -34,6 +34,7 @@ import * as argon2 from 'argon2';
 import { FilteredStaffDto } from './dto/filter-staff.dto';
 import { EditStaffDto } from './dto/edit-staff.dto';
 import { RolesService } from '../roles/roles.service';
+import { activityView } from '../activities/helpers/activity-view';
 import { EditPermissionsDto } from './dto/edit-permissions.dto';
 import { ChangeMyPasswordDto } from './dto/change-my-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -771,6 +772,29 @@ export class StaffService {
     }));
   }
 
+
+  async getStaffActivityAssignmentOptions(staffId: string) {
+    const activities = await this.prisma.activities.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        date: true,
+        level: true,
+        staffAssignments: {
+          where: { staffId, endedAt: null },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      orderBy: [{ date: 'desc' }, { name: 'asc' }],
+    });
+
+    return activities.map(({ staffAssignments, ...activity }) =>
+      activityView({ ...activity, assigned: staffAssignments.length > 0 }),
+    );
+  }
+
   async updateStaffHalaqaAssignments(
     staffId: string,
     halaqaIds: string[],
@@ -838,6 +862,90 @@ export class StaffService {
         if (toAdd.length) {
           await tx.staffClassAssignments.createMany({
             data: toAdd.map((halaqaId) => ({ staffId, halaqaId })),
+          });
+        }
+
+        if (toAdd.length || toRemove.length) {
+          await this.audit.record(tx, {
+            actorId,
+            targetType: AuditTarget.STAFF,
+            actionType: AuditAction.STAFF_UPDATED,
+            targetId: staffId,
+            isSuccess: true,
+          });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+   async updateStaffActivityAssignments(
+    staffId: string,
+    activityIds: string[],
+    actorId: string,
+    actorEndpointPermissionScope: ScopeType,
+  ) {
+    this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.assertStaffManageable(staffId, tx);
+        const staff = await tx.staffMembers.findUnique({
+          where: { id: staffId, isDeleted: false },
+          select: { status: true },
+        });
+        if (!staff || staff.status === StaffStatus.PENDING) {
+          throw new NotFoundException('الموظف غير موجود');
+        }
+
+        const uniqueActivityIds = [...new Set(activityIds)];
+        const activeActivities = await tx.activities.findMany({
+          where: {
+            id: { in: uniqueActivityIds },
+            archivedAt: null,
+          },
+          select: { id: true },
+        });
+        if (activeActivities.length !== uniqueActivityIds.length) {
+          throw new BadRequestException('اختر أنشطة نشطة');
+        }
+
+        const activeAssignments = await tx.staffActivityAssignments.findMany({
+          where: {
+            staffId,
+            endedAt: null,
+            activity: { archivedAt: null },
+          },
+        });
+        const assignedIds = new Set(
+          activeAssignments.map(({ activityId }) => activityId),
+        );
+        const desiredIds = new Set(uniqueActivityIds);
+        const toAdd = uniqueActivityIds.filter((id) => !assignedIds.has(id));
+        const toRemove = activeAssignments.filter(
+          ({ activityId }) => !desiredIds.has(activityId),
+        );
+
+        await this.validateStaffNotAloneInClassesAndActivities(
+          staffId,
+          [],
+          toRemove,
+          tx,
+        );
+
+        if (toRemove.length) {
+          await tx.staffActivityAssignments.updateMany({
+            where: {
+              staffId,
+              activityId: { in: toRemove.map(({ activityId }) => activityId) },
+              endedAt: null,
+            },
+            data: { endedAt: new Date() },
+          });
+        }
+        if (toAdd.length) {
+          await tx.staffActivityAssignments.createMany({
+            data: toAdd.map((activityId) => ({ staffId, activityId })),
           });
         }
 
