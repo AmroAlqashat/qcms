@@ -99,7 +99,7 @@ export class SettingsController {
           ),
         },
         activeNav: 'settings',
-        feedback: result.count ? 'تم حفظ التغييرات.' : 'لا توجد تغييرات للحفظ.',
+        feedback: result ? 'تم حفظ التغييرات.' : 'لا توجد تغييرات للحفظ.',
       });
       return;
     }
