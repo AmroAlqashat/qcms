@@ -1,5 +1,7 @@
-{{#> ui/dialog id="archive-selection" icon="archive" heading=heading}}
+{{#> ui/dialog id="archive-selection" icon="archive" heading=heading description="راجع أثر الأرشفة قبل المتابعة." danger=true}}
 {{#if options.length}}<form method="post" action="/archive/{{kind}}" class="space-y-4">{{> ui/csrf}}
 <label class="block">السجل المطلوب أرشفته<select class="mt-2 block w-full min-h-11 rounded-lg border border-[#a8dfdc] bg-[#f0faf9] p-3" name="id" required><option value="">اختر السجل</option>{{#each options}}<option value="{{id}}">{{name}}</option>{{/each}}</select></label>
-<p class="text-sm text-slate-600">سيصبح هذا السجل وما يرتبط به للقراءة فقط.</p>{{> ui/submit label="تأكيد الأرشفة"}} {{> ui/cancel}}
+<p class="text-sm text-slate-600">سيصبح هذا السجل وما يرتبط به للقراءة فقط، ويمكن استعادته لاحقًا من الأرشيف.</p>
+<label class="flex cursor-pointer items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-7 text-red-700"><input name="confirmArchive" type="checkbox" value="true" required class="mt-1 h-5 w-5 shrink-0"><span>أفهم أن هذا السجل وما يرتبط به سيصبح للقراءة فقط.</span></label>
+{{> ui/submit label="تأكيد الأرشفة" icon="archive" danger=true}} {{> ui/cancel}}
 </form>{{else}}<p>لا توجد سجلات نشطة متاحة للأرشفة.</p>{{/if}}{{/ui/dialog}}
