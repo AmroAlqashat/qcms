@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConsoleLogger, ForbiddenException, Injectable } from '@nestjs/common';
 import { ScopeType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsDto } from './dto/settings.dto';
@@ -68,12 +68,6 @@ export class SettingsService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
-    // Fetch current settings.
-    const dbSettings = await this.prisma.settings.findMany({
-      distinct: ['key'],
-      orderBy: [{ setAt: 'desc' }, { id: 'desc' }],
-      select: { key: true, value: true },
-    });
 
     // Convert the submitted settings to an array of key/value objects.
     const newSettings = Object.entries(settingsDto).map(([key, value]) => ({
@@ -81,27 +75,20 @@ export class SettingsService {
       value: value as string | number | boolean,
     }));
 
-    const changedSettings: {
-      key: string;
-      value: string | number | boolean;
-      setById: string;
-    }[] = [];
-
     // Store only changed settings whose keys already exist in the database.
-    for (const dbSetting of dbSettings) {
-      for (const newSetting of newSettings) {
-        if (dbSetting.key !== newSetting.key) continue;
-        if (dbSetting.value === newSetting.value) continue;
-
-        changedSettings.push({
-          key: newSetting.key,
+    let count = 0;
+    for (const newSetting of newSettings) {
+      await this.prisma.settings.update({
+        where: {key: newSetting.key},
+        data: {
           value: newSetting.value,
-          setById: actorId,
-        });
-        this.cache.delete(dbSetting.key);
-      }
+          setAt: new Date(),
+          setById: actorId
+        },
+      })
+      count++;
     }
-    return this.prisma.settings.createMany({ data: changedSettings });
+    return count;
   }
 
   async refresh(key?: string): Promise<void> {

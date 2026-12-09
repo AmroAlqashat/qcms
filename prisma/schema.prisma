@@ -308,7 +308,7 @@ model SpecialCaseNotes {
 
 model Settings {
   id      String   @id @default(uuid())
-  key     String
+  key     String   @unique()
   value   Json
   setById String
   setAt   DateTime @default(now())
