@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { TermType } from '@prisma/client';
+import { TermType } from '../../prisma/generated/client';
 import {
   IsEnum,
   IsString,

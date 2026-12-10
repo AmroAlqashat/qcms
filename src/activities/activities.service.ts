@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { ActivityLevel, Prisma, ScopeType } from '@prisma/client';
+import { ActivityLevel, Prisma, ScopeType } from '../prisma/generated/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
 
 @Injectable()

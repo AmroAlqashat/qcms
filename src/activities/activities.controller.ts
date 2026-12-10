@@ -15,7 +15,7 @@ import type { Request, Response } from 'express';
 import { ActivitiesService } from './activities.service';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { AuthorizationService } from '../authorization/authorization.service';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { CreateActivityDto } from './dto/create-activity.dto';

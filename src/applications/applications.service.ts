@@ -4,7 +4,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { AuditAction, AuditTarget, Prisma } from '@prisma/client';
+import { AuditAction, AuditTarget, Prisma } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { isRegistrationOpen } from '../activities/helpers/registration';

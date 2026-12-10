@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { wantsHtml } from '../common/wants-html';
 import { SettingsService } from './settings.service';
 import { AuthorizationService } from '../authorization/authorization.service';

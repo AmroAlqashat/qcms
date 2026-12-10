@@ -15,14 +15,15 @@ import {
   ScopeType,
   StaffStatus,
   TermType,
-} from '@prisma/client';
+} from '../src/prisma/generated/client';
+import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 import * as argon2 from 'argon2';
 import { initializeSuperadmin } from '../src/setup/helpers/initialize-superadmin';
 import { validateFormComponents } from '../src/forms/helpers/validate-form-components';
 import { validateFormAnswers } from '../src/forms/helpers/validate-form-answers';
 import { seedPermissions } from './seed-permissions';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
 // Test credentials (local development only).
 const ADMIN_EMAIL = 'admin@gmail.com';
@@ -203,11 +204,66 @@ const answers = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+// A short form nobody uses yet: it can still be edited and deleted.
+const SHORT_FORM_ID = id('0f00', 2);
+const shortForm = {
+  display: 'form',
+  components: [
+    {
+      type: 'textfield',
+      key: 'guardianName',
+      label: 'اسم ولي الأمر',
+      input: true,
+      validate: { required: true, maxLength: 100 },
+    },
+    {
+      type: 'button',
+      key: 'submit',
+      label: 'إرسال',
+      input: true,
+      action: 'submit',
+    },
+  ],
+};
+
+// Used by one activity that has no participants yet: the form itself is
+// locked (linked to an activity), but the activity can still switch forms.
+const VISIT_FORM_ID = id('0f00', 3);
+const visitForm = {
+  display: 'form',
+  components: [
+    {
+      type: 'radio',
+      key: 'canWalk',
+      label: 'هل يستطيع الطالب المشي مسافة طويلة؟',
+      input: true,
+      values: [
+        { label: 'نعم', value: 'yes' },
+        { label: 'لا', value: 'no' },
+      ],
+      validate: { required: true },
+    },
+    {
+      type: 'button',
+      key: 'submit',
+      label: 'إرسال',
+      input: true,
+      action: 'submit',
+    },
+  ],
+};
+
 // Check our own demo data with the app's own rules, so the demo never
 // contains something the app itself would reject.
 function assertValid() {
-  const formError = validateFormComponents(demoForm.components);
-  if (formError) throw new Error(`Demo form invalid: ${formError}`);
+  for (const [name, form] of [
+    ['demo', demoForm],
+    ['short', shortForm],
+    ['visit', visitForm],
+  ] as const) {
+    const formError = validateFormComponents(form.components);
+    if (formError) throw new Error(`${name} form invalid: ${formError}`);
+  }
   for (const sample of [answers(), answers({ transport: 'parent' })]) {
     const result = validateFormAnswers(demoForm, sample);
     if (result.error) throw new Error(`Demo answers invalid: ${result.error}`);
@@ -315,6 +371,22 @@ async function main() {
         scopeType: ScopeType.ASSIGNED_CLASS,
       })),
   );
+
+  // A role nobody holds: shows in the roles list with 0 staff.
+  const attendanceRoleId = await upsertRole(
+    'مراجع الحضور',
+    'قراءة الأنشطة والمشاركين فقط (بيانات تجريبية، غير مسند لأحد).',
+    permissions
+      .filter(
+        (p) =>
+          ['activities', 'activity_participants'].includes(
+            p.permission_resources.eng_name,
+          ) && p.allowedScopes.includes(ScopeType.CENTER_WIDE),
+      )
+      .slice(0, 2)
+      .map((p) => ({ permissionId: p.id, scopeType: ScopeType.CENTER_WIDE })),
+  );
+  void attendanceRoleId;
 
   // ---------- staff ----------
   const staffHash = await argon2.hash(DEMO_STAFF_PASSWORD, {
@@ -439,6 +511,20 @@ async function main() {
     },
   });
 
+  // Finance once had the supervisor role; it was revoked (history only).
+  await prisma.roleStaffAssignments.upsert({
+    where: {
+      staffId_roleId: { staffId: staff.finance, roleId: supervisorRoleId },
+    },
+    update: { revokedAt: at(-5, '09:00') },
+    create: {
+      staffId: staff.finance,
+      roleId: supervisorRoleId,
+      grantedById: adminId,
+      revokedAt: at(-5, '09:00'),
+    },
+  });
+
   // ---------- terms ----------
   const termRows = [
     {
@@ -508,6 +594,15 @@ async function main() {
       meetingDays: schedule([0], '16:00', '17:00'),
       archivedAt: at(-30, '12:00'),
     },
+    {
+      // Archived on its own while its term is still active: can be restored.
+      key: 'closed',
+      id: id('0a1a', 5),
+      name: 'حلقة عثمان (مغلقة)',
+      termId: terms['20261'],
+      meetingDays: schedule([4], '16:00', '18:00'),
+      archivedAt: at(-3, '12:00'),
+    },
   ];
   const halaqas: Record<string, string> = {};
   for (const { key, id: halaqaId, ...data } of halaqaRows) {
@@ -519,15 +614,32 @@ async function main() {
     halaqas[key] = halaqaId;
   }
 
-  // Teachers see only their own halaqa.
+  // Teachers see only their own halaqa. Teacher 2 taught Abu Bakr before
+  // (ended): an ended assignment gives no access.
   const classAssignments = [
-    { id: id('0c1a', 1), staffId: staff.teacher1, halaqaId: halaqas.abuBakr },
-    { id: id('0c1a', 2), staffId: staff.teacher2, halaqaId: halaqas.omar },
+    {
+      id: id('0c1a', 1),
+      staffId: staff.teacher1,
+      halaqaId: halaqas.abuBakr,
+      endedAt: null,
+    },
+    {
+      id: id('0c1a', 2),
+      staffId: staff.teacher2,
+      halaqaId: halaqas.omar,
+      endedAt: null,
+    },
+    {
+      id: id('0c1a', 3),
+      staffId: staff.teacher2,
+      halaqaId: halaqas.abuBakr,
+      endedAt: at(-20, '12:00'),
+    },
   ];
   for (const row of classAssignments)
     await prisma.staffClassAssignments.upsert({
       where: { id: row.id },
-      update: { ...row, endedAt: null },
+      update: row,
       create: row,
     });
 
@@ -574,6 +686,14 @@ async function main() {
       fullName: 'ليلى أحمد',
       dob: '2013-04-12',
       expected: 'نفس تاريخ ميلاد أحمد: يقبل بشكل طبيعي',
+    },
+    {
+      key: 'noor',
+      nationalId: '9900000007',
+      fullName: 'نور حسن',
+      dob: '2012-02-02',
+      expected:
+        'في حلقة عثمان المؤرشفة: تُقبل في زيارة المكتبة (مشكلة H)، وتُرفض في غيرها من أنشطة الحلقات',
     },
   ];
   const students: Record<string, string> = {};
@@ -638,6 +758,14 @@ async function main() {
       halaqaId: halaqas.old,
       enrolledAt: at(-200, '10:00'),
       endedAt: at(-40, '10:00'),
+    },
+    {
+      // Still enrolled in a halaqa that was archived (not ended).
+      id: id('0e01', 8),
+      studentId: students.noor,
+      halaqaId: halaqas.closed,
+      enrolledAt: at(-30, '10:00'),
+      endedAt: null,
     },
   ];
   for (const row of enrollments)
@@ -766,16 +894,35 @@ async function main() {
       create: row,
     });
 
-  // ---------- form ----------
-  await prisma.forms.upsert({
-    where: { id: DEMO_FORM_ID },
-    update: { name: 'استبيان النشاط (تجريبي)', form: demoForm },
-    create: {
+  // ---------- forms ----------
+  const formRows = [
+    {
       id: DEMO_FORM_ID,
       name: 'استبيان النشاط (تجريبي)',
       form: demoForm,
+      note: 'مرتبط بأنشطة فيها مشاركون: مقفل للتعديل والحذف',
     },
-  });
+    {
+      id: SHORT_FORM_ID,
+      name: 'نموذج مختصر (غير مستخدم)',
+      form: shortForm,
+      note: 'غير مرتبط بأي نشاط: يمكن تعديله وحذفه',
+    },
+    {
+      id: VISIT_FORM_ID,
+      name: 'نموذج زيارة المكتبة',
+      form: visitForm,
+      note: 'مرتبط بنشاط بلا مشاركين: مقفل، والنشاط يمكنه تغيير نموذجه',
+    },
+  ];
+  for (const { note, ...row } of formRows) {
+    void note;
+    await prisma.forms.upsert({
+      where: { id: row.id },
+      update: row,
+      create: row,
+    });
+  }
 
   // ---------- activities ----------
   const activityRows = [
@@ -864,21 +1011,45 @@ async function main() {
       date: at(8, '17:00'),
       isFormEnabled: true,
       formClosesAt: null,
+      // Archived with its term and halaqa (the archive cascade).
+      archivedAt: at(-30, '12:00'),
+      note: 'أُرشف مع فصله وحلقته: صفحة التسجيل 404',
+    },
+    {
+      key: 'gathering',
+      name: 'حفل ختام الحلقات',
+      level: ActivityLevel.HALAQA_SPECIFIC,
+      halaqaIds: [halaqas.abuBakr, halaqas.omar],
+      date: at(12, '17:00'),
+      isFormEnabled: true,
+      formClosesAt: at(10, '23:00'),
       archivedAt: null,
-      note: 'حلقته مؤرشفة: يجب أن يُغلق (ثغرة معروفة)',
+      note: 'لحلقتين (أبي بكر وعمر): يقبل طلاب الحلقتين، ويراه المعلمان',
+    },
+    {
+      key: 'library',
+      name: 'زيارة المكتبة',
+      level: ActivityLevel.HALAQA_SPECIFIC,
+      halaqaIds: [halaqas.omar, halaqas.closed],
+      date: at(9, '10:00'),
+      isFormEnabled: true,
+      formClosesAt: null,
+      archivedAt: null,
+      formId: VISIT_FORM_ID,
+      note: 'لحلقة عمر وحلقة مؤرشفة، بلا مشاركين: يمكن تغيير نموذجه',
     },
   ];
   const activities: Record<string, string> = {};
   for (const [index, row] of activityRows.entries()) {
     const activityId = id('0ac7', index + 1);
     // `key` and `note` are only for this file and the summary table.
-    const { key, note, halaqaIds, ...fields } = row;
+    const { key, note, halaqaIds, formId, ...fields } = row;
     void note;
     const data = {
       ...fields,
       isCenterWide: fields.level === ActivityLevel.CENTER_WIDE,
       location: 'مسجد المركز',
-      formId: DEMO_FORM_ID,
+      formId: formId ?? DEMO_FORM_ID,
     };
     await prisma.activities.upsert({
       where: { id: activityId },
@@ -899,17 +1070,29 @@ async function main() {
     activities[key] = activityId;
   }
 
-  // Teacher 1 is also assigned to the contest.
-  const activityAssignment = {
-    id: id('0aa1', 1),
-    staffId: staff.teacher1,
-    activityId: activities.contest,
-  };
-  await prisma.staffActivityAssignments.upsert({
-    where: { id: activityAssignment.id },
-    update: { ...activityAssignment, endedAt: null },
-    create: activityAssignment,
-  });
+  // Staff working on activities ("إسناد الأنشطة" on the staff page).
+  // Teacher 1 is the only one on the contest: removing them is refused.
+  // The ended row is history and must not show as assigned.
+  const activityAssignments = [
+    { n: 1, staff: 'teacher1', activity: 'contest', endedAt: null },
+    { n: 2, staff: 'supervisor', activity: 'trip', endedAt: null },
+    { n: 3, staff: 'supervisor', activity: 'sports', endedAt: null },
+    { n: 4, staff: 'teacher2', activity: 'gathering', endedAt: null },
+    { n: 5, staff: 'teacher1', activity: 'gathering', endedAt: null },
+    { n: 6, staff: 'teacher1', activity: 'today', endedAt: at(-2, '12:00') },
+  ];
+  for (const row of activityAssignments) {
+    const data = {
+      staffId: staff[row.staff],
+      activityId: activities[row.activity],
+      endedAt: row.endedAt,
+    };
+    await prisma.staffActivityAssignments.upsert({
+      where: { id: id('0aa1', row.n) },
+      update: data,
+      create: { id: id('0aa1', row.n), ...data },
+    });
+  }
 
   // ---------- guests ----------
   const guest = {
@@ -925,7 +1108,7 @@ async function main() {
   });
 
   // ---------- participants ----------
-  // formAnswers {} = registered manually by staff (no answers yet).
+  // Every participant has answers: manual registration fills the form too.
   const participants: {
     activity: string;
     studentId?: string;
@@ -942,7 +1125,11 @@ async function main() {
         meals: { breakfast: false, lunch: true },
       }),
     },
-    { activity: 'trip', guestId: guest.id, formAnswers: {} },
+    {
+      activity: 'trip',
+      guestId: guest.id,
+      formAnswers: answers({ nickname: 'الضيف', transport: 'parent' }),
+    },
     {
       activity: 'yesterday',
       studentId: students.ahmad,
@@ -955,9 +1142,26 @@ async function main() {
       formAnswers: answers(),
       attendanceStatus: AttendanceStatus.ABSENT,
     },
-    { activity: 'yesterday', guestId: guest.id, formAnswers: {} },
+    {
+      activity: 'yesterday',
+      guestId: guest.id,
+      formAnswers: answers({ nickname: 'الضيف' }),
+      attendanceStatus: AttendanceStatus.PRESENT,
+    },
     { activity: 'today', studentId: students.ahmad, formAnswers: answers() },
-    { activity: 'today', studentId: students.khaled, formAnswers: {} },
+    {
+      activity: 'today',
+      studentId: students.khaled,
+      formAnswers: answers({
+        age: 11,
+        meals: { breakfast: true, lunch: true },
+      }),
+    },
+    {
+      activity: 'gathering',
+      studentId: students.sara,
+      formAnswers: answers({ nickname: 'أم سارة', shirtSize: 's' }),
+    },
   ];
   for (const [index, row] of participants.entries()) {
     const participantId = id('0a77', index + 1);
@@ -1003,6 +1207,16 @@ async function main() {
       name: row.name,
       state: row.note,
       apply: `${origin}/applications/activities/${activities[row.key]}`,
+    })),
+  );
+  console.log('Forms');
+  console.table(formRows.map((row) => ({ name: row.name, state: row.note })));
+  console.log('Activity assignments');
+  console.table(
+    activityAssignments.map((row) => ({
+      staff: row.staff,
+      activity: row.activity,
+      state: row.endedAt ? 'ended (history)' : 'active',
     })),
   );
 }

@@ -1,5 +1,5 @@
 import { IsEnum, IsUUID } from 'class-validator';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../../prisma/generated/client';
 
 // One checked staff action and its chosen scope. RolePermissionDto remains
 // separate because role forms identify actions by resource/action instead.

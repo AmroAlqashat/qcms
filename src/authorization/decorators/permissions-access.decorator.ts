@@ -1,4 +1,7 @@
-import type { permission_actions, permission_resources } from '@prisma/client';
+import type {
+  permission_actions,
+  permission_resources,
+} from '../../prisma/generated/client';
 import { Reflector } from '@nestjs/core';
 
 export type PermissionAccess = {

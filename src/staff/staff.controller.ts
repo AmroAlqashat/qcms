@@ -1,4 +1,4 @@
-import type { StaffMembers } from '@prisma/client';
+import type { StaffMembers } from '../prisma/generated/client';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import {
   ConfirmEmailChangeDto,
@@ -47,7 +47,7 @@ import { ForgotPasswordEmailDto } from './dto/forgot-password-email.dto';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { UpdateStaffActivitiesDto } from './dto/update-staff-activity.dto';
 

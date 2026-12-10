@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthorizationService } from '../../authorization/authorization.service';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../../prisma/generated/client';
 
 @Injectable()
 export class NavigationPermissionsInterceptor implements NestInterceptor {

@@ -1,5 +1,10 @@
 import { jobTitleLabels } from '../common/job-title-labels-map';
-import { AuditAction, AuditTarget, Prisma, StaffStatus } from '@prisma/client';
+import {
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  StaffStatus,
+} from '../prisma/generated/client';
 import {
   ConflictException,
   Injectable,
@@ -57,10 +62,9 @@ export class AuthService {
       return `/staff/${staff.id}`;
     }
 
-    
     //inactive account
-    if(staff.status === StaffStatus.INACTIVE)
-      throw new UnauthorizedException('staff is inactive')
+    if (staff.status === StaffStatus.INACTIVE)
+      throw new UnauthorizedException('staff is inactive');
 
     // Onboarding
     if (staff.status === StaffStatus.PENDING && staff.mustChangePassword) {

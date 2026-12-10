@@ -1,11 +1,14 @@
+// Prisma 7 client, generated into src/ so Nest compiles it into dist/.
+// CommonJS to match the NestJS build. Not committed: run `npx prisma generate`.
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-3.0.x"]
+  provider     = "prisma-client"
+  output       = "../src/prisma/generated"
+  moduleFormat = "cjs"
 }
 
+// The database URL is set in prisma.config.ts (Prisma 7).
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model StaffMembers {

@@ -19,7 +19,7 @@ import { TermsService } from './terms.service';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthorizationService } from '../authorization/authorization.service';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { FilteredTermsDto } from './dto/filter-terms.dto';
 import { termView } from './helpers/term-view';
 import { CreateTermErrorFilter } from './filters/create-term-error.filter';

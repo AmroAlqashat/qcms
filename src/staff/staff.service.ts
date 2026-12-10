@@ -26,7 +26,7 @@ import {
   OtpPurpose,
   JobTitle,
   ScopeType,
-} from '@prisma/client';
+} from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateTempPassword } from './helpers/generate-temp-password.util';
@@ -772,7 +772,6 @@ export class StaffService {
     }));
   }
 
-
   async getStaffActivityAssignmentOptions(staffId: string) {
     const activities = await this.prisma.activities.findMany({
       where: { archivedAt: null },
@@ -879,7 +878,7 @@ export class StaffService {
     );
   }
 
-   async updateStaffActivityAssignments(
+  async updateStaffActivityAssignments(
     staffId: string,
     activityIds: string[],
     actorId: string,

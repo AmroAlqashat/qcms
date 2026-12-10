@@ -6,7 +6,12 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { AuditAction, AuditTarget, Prisma, ScopeType } from '@prisma/client';
+import {
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  ScopeType,
+} from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateNewRoleDto } from './dto/create-new-role.dto';

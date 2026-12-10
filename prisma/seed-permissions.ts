@@ -1,6 +1,11 @@
 import { config } from 'dotenv';
 import { actionKeys, resourceKeys } from './permission-catalog-labels';
-import { Prisma, PrismaClient, ScopeType } from '@prisma/client';
+import {
+  Prisma,
+  PrismaClient,
+  ScopeType,
+} from '../src/prisma/generated/client';
+import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 
 // C = CENTER_WIDE, H = ASSIGNED_CLASS, O = OWN_ACCOUNT.
 const crudActions = [
@@ -260,7 +265,7 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
 // Importing this file only exposes the seed function; CLI execution owns its client.
 if (require.main === module) {
   config();
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   prisma
     .$transaction((tx) => seedPermissions(tx), { timeout: 30_000 })
     .then((count) => console.log(`Seeded ${count} permissions.`))

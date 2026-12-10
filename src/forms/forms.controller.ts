@@ -14,7 +14,7 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { CreateFormDto } from './dto/create-form.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { EditFormDto } from './dto/edit-form.dto';
 

@@ -15,7 +15,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { createHalaqaDto } from './dto/create-halaqa.dto';
@@ -23,7 +23,7 @@ import { HalaqasService } from './halaqas.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { CreateHalaqaErrorFilter } from './filters/create-halaqa-error.filter';
 import { HALAQA_WEEK_DAYS } from './halaqa-week-days';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { EditHalaqaErrorFilter } from './filters/edit-halaqa-error.filter';
 

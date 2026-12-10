@@ -4,7 +4,7 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../prisma/generated/client';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import * as argon2 from 'argon2';
 import { isEmail } from 'class-validator';

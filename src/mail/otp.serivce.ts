@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { OtpPurpose, Prisma, StaffStatus } from '@prisma/client';
+import { OtpPurpose, Prisma, StaffStatus } from '../prisma/generated/client';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';

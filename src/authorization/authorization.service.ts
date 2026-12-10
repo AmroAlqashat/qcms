@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma, ScopeType } from '@prisma/client';
+import type { Prisma, ScopeType } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { PermissionAccess } from './decorators/permissions-access.decorator';
 

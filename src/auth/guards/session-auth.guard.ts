@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { StaffStatus } from '@prisma/client';
+import { StaffStatus } from '../../prisma/generated/client';
 import type { Request, Response } from 'express';
 import { wantsHtml } from '../../common/wants-html';
 import { PrismaService } from '../../prisma/prisma.service';

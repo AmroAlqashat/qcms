@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import type { ScopeType } from '@prisma/client';
+import type { ScopeType } from '../../prisma/generated/client';
 import {
   Permission,
   type PermissionAccess,

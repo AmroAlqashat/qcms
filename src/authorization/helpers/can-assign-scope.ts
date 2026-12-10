@@ -1,4 +1,4 @@
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../../prisma/generated/client';
 
 const scopeRank: Record<ScopeType, number> = {
   [ScopeType.CENTER_WIDE]: 0,

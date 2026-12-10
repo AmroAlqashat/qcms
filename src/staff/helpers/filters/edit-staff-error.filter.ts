@@ -9,7 +9,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { ScopeType } from '@prisma/client';
+import type { ScopeType } from '../../../prisma/generated/client';
 import { wantsHtml } from '../../../common/wants-html';
 import { EditStaffDto } from '../../dto/edit-staff.dto';
 import { StaffService } from '../../staff.service';

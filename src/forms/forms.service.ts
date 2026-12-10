@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, AuditTarget, Prisma, ScopeType } from '@prisma/client';
+import {
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  ScopeType,
+} from '../prisma/generated/client';
 import { CreateFormDto } from './dto/create-form.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';

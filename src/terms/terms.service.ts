@@ -11,7 +11,7 @@ import {
   Prisma,
   ScopeType,
   TermType,
-} from '@prisma/client';
+} from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
 import { CreateTermDto } from './dto/create-term.dto';
 import { FilteredTermsDto } from './dto/filter-terms.dto';

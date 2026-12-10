@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '../src/prisma/generated/client';
+import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 
 const starterForm = {
   id: 'a1387869-0b48-4db5-be4c-68c18ace06e8',
@@ -43,7 +44,7 @@ const starterForm = {
 };
 
 async function main() {
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   try {
     await prisma.forms.upsert({
       where: { id: starterForm.id },

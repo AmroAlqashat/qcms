@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsNotEmpty, Min } from 'class-validator';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../../prisma/generated/client';
 
 export class RolePermissionDto {
   @Type(() => Number)

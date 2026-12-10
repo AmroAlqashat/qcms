@@ -1,4 +1,4 @@
-import { JobTitle } from '@prisma/client';
+import { JobTitle } from '../prisma/generated/client';
 
 export const jobTitleLabels: Record<JobTitle, string> = {
   SUPERADMIN: 'المدير العام',

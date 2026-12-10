@@ -3,7 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
 } from '@nestjs/common';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../../prisma/generated/client';
 import type { Request } from 'express';
 
 type ActorEndpointPermissionScopedRequest = Request & {

@@ -1,4 +1,4 @@
-import { TermType } from '@prisma/client';
+import { TermType } from '../../prisma/generated/client';
 
 export function termView<
   T extends {

@@ -1,4 +1,4 @@
-import { ActivityLevel } from '@prisma/client';
+import { ActivityLevel } from '../../prisma/generated/client';
 
 export function activityView<T extends { level: ActivityLevel; date: Date }>(
   activity: T,

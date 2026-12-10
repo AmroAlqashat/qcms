@@ -1,4 +1,4 @@
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 
 export const scopeLabels: Record<ScopeType, string> = {
   [ScopeType.CENTER_WIDE]: 'المركز بالكامل',

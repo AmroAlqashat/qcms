@@ -3,7 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, AuditTarget, ScopeType } from '@prisma/client';
+import {
+  AuditAction,
+  AuditTarget,
+  ScopeType,
+} from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { createHalaqaDto } from './dto/create-halaqa.dto';

@@ -1,5 +1,5 @@
 import { ConsoleLogger, ForbiddenException, Injectable } from '@nestjs/common';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsDto } from './dto/settings.dto';
 
@@ -79,13 +79,13 @@ export class SettingsService {
     let count = 0;
     for (const newSetting of newSettings) {
       await this.prisma.settings.update({
-        where: {key: newSetting.key},
+        where: { key: newSetting.key },
         data: {
           value: newSetting.value,
           setAt: new Date(),
-          setById: actorId
+          setById: actorId,
         },
-      })
+      });
       count++;
     }
     return count;

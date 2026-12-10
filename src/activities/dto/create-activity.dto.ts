@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ActivityLevel } from '@prisma/client';
+import { ActivityLevel } from '../../prisma/generated/client';
 import {
   IsDateString,
   IsEnum,
