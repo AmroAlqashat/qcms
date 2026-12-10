@@ -5,7 +5,7 @@ import { SettingsDto } from './dto/settings.dto';
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
   private cache = new Map<string, { value: number; expiresAt: number }>();
   private readonly ttlMs = 60_000;
   private readonly defaultTimeOut = 30;
@@ -69,26 +69,36 @@ export class SettingsService {
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
 
-    // Convert the submitted settings to an array of key/value objects.
-    const newSettings = Object.entries(settingsDto).map(([key, value]) => ({
-      key,
-      value: value as string | number | boolean,
-    }));
-
-    // Store only changed settings whose keys already exist in the database.
-    let count = 0;
-    for (const newSetting of newSettings) {
-      await this.prisma.settings.update({
-        where: { key: newSetting.key },
-        data: {
-          value: newSetting.value,
-          setAt: new Date(),
-          setById: actorId,
-        },
+    const changedKeys = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.settings.findMany({
+        select: { key: true, value: true },
       });
-      count++;
-    }
-    return count;
+      const currentByKey = new Map(current.map((row) => [row.key, row.value]));
+
+      // The DTO already converts form strings, so values compare by type.
+      const changed = Object.entries(settingsDto).filter(
+        ([key, value]) =>
+          currentByKey.has(key) && currentByKey.get(key) !== value,
+      );
+
+      for (const [key, value] of changed) {
+        await tx.settings.update({
+          where: { key },
+          data: {
+            value: value as string | number | boolean,
+            setAt: new Date(),
+            setById: actorId,
+          },
+        });
+      }
+      return changed.map(([key]) => key);
+    });
+
+    // Cache reloads the new value.
+    if (changedKeys.includes('sessionInactivityTimeoutMinutes'))
+      await this.refresh('sessionInactivityTimeoutMinutes');
+
+    return changedKeys.length;
   }
 
   async refresh(key?: string): Promise<void> {
