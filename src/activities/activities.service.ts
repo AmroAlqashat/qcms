@@ -14,6 +14,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { AuditService } from '../audit/audit.service';
 import { ActivityLevel, Prisma, ScopeType } from '../prisma/generated/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
@@ -101,85 +102,89 @@ export class ActivitiesService {
   ) {
     const { name, level, halaqaIds, location, date } = createActivityDto;
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        const validHalaqas = await tx.halaqas.findMany({
-          where: { id: { in: halaqaIds }, archivedAt: null },
-          select: { id: true },
-        });
-        if (validHalaqas.length !== halaqaIds.length) {
-          throw new UnprocessableEntityException({
-            errors: { halaqaIds: 'اختر حلقات نشطة وصالحة' },
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          const validHalaqas = await tx.halaqas.findMany({
+            where: { id: { in: halaqaIds }, archivedAt: null },
+            select: { id: true },
           });
-        }
-
-        const form = await tx.forms.findUnique({
-          where: { id: createActivityDto.formId },
-          select: { id: true },
-        });
-        if (!form)
-          throw new UnprocessableEntityException({
-            errors: { formId: 'النموذج المحدد غير موجود' },
-          });
-
-        const data = {
-          formId: form.id,
-          isFormEnabled: createActivityDto.isFormEnabled === 'true',
-          formClosesAt: createActivityDto.closeDate
-            ? new Date(createActivityDto.closeDate + ':00+03:00')
-            : null,
-          name,
-          level,
-          isCenterWide: level === ActivityLevel.CENTER_WIDE,
-          location,
-          date: new Date(date + 'T' + createActivityDto.time + ':00+03:00'),
-          halaqaActivities: {
-            ...(id ? { deleteMany: {} } : {}),
-            create: halaqaIds.map((halaqaId) => ({
-              halaqa: { connect: { id: halaqaId } },
-            })),
-          },
-        };
-        if (id) {
-          const existing = await tx.activities.findFirst({
-            where: { id, ...this.active },
-            select: {
-              formId: true,
-              _count: { select: { participants: true } },
-            },
-          });
-          if (!existing)
-            throw new NotFoundException('النشاط غير موجود أو مؤرشف');
-          // Participants' answers follow the current form, so it can't be
-          // swapped for another once someone has registered.
-          if (
-            existing._count.participants > 0 &&
-            existing.formId !== data.formId
-          )
+          if (validHalaqas.length !== halaqaIds.length) {
             throw new UnprocessableEntityException({
-              errors: {
-                formId: 'لا يمكن تغيير نموذج التسجيل لأن النشاط لديه مشاركون',
+              errors: { halaqaIds: 'اختر حلقات نشطة وصالحة' },
+            });
+          }
+
+          const form = await tx.forms.findUnique({
+            where: { id: createActivityDto.formId },
+            select: { id: true },
+          });
+          if (!form)
+            throw new UnprocessableEntityException({
+              errors: { formId: 'النموذج المحدد غير موجود' },
+            });
+
+          const data = {
+            formId: form.id,
+            isFormEnabled: createActivityDto.isFormEnabled === 'true',
+            formClosesAt: createActivityDto.closeDate
+              ? new Date(createActivityDto.closeDate + ':00+03:00')
+              : null,
+            name,
+            level,
+            isCenterWide: level === ActivityLevel.CENTER_WIDE,
+            location,
+            date: new Date(date + 'T' + createActivityDto.time + ':00+03:00'),
+            halaqaActivities: {
+              ...(id ? { deleteMany: {} } : {}),
+              create: halaqaIds.map((halaqaId) => ({
+                halaqa: { connect: { id: halaqaId } },
+              })),
+            },
+          };
+          if (id) {
+            const existing = await tx.activities.findFirst({
+              where: { id, ...this.active },
+              select: {
+                formId: true,
+                _count: { select: { participants: true } },
               },
             });
-        }
-        if (data.formClosesAt && data.formClosesAt > data.date)
-          throw new UnprocessableEntityException({
-            errors: { closeDate: 'يجب إغلاق التقديم قبل موعد النشاط أو عنده' },
+            if (!existing)
+              throw new NotFoundException('النشاط غير موجود أو مؤرشف');
+            // Participants' answers follow the current form, so it can't be
+            // swapped for another once someone has registered.
+            if (
+              existing._count.participants > 0 &&
+              existing.formId !== data.formId
+            )
+              throw new UnprocessableEntityException({
+                errors: {
+                  formId: 'لا يمكن تغيير نموذج التسجيل لأن النشاط لديه مشاركون',
+                },
+              });
+          }
+          if (data.formClosesAt && data.formClosesAt > data.date)
+            throw new UnprocessableEntityException({
+              errors: {
+                closeDate: 'يجب إغلاق التقديم قبل موعد النشاط أو عنده',
+              },
+            });
+          const activity = id
+            ? await tx.activities.update({ where: { id }, data })
+            : await tx.activities.create({ data });
+          await this.audit.record(tx, {
+            actorId,
+            targetId: activity.id,
+            targetType: 'ACTIVITY',
+            actionType: id ? 'ACTIVITY_UPDATED' : 'ACTIVITY_CREATED',
+            isSuccess: true,
           });
-        const activity = id
-          ? await tx.activities.update({ where: { id }, data })
-          : await tx.activities.create({ data });
-        await this.audit.record(tx, {
-          actorId,
-          targetId: activity.id,
-          targetType: 'ACTIVITY',
-          actionType: id ? 'ACTIVITY_UPDATED' : 'ACTIVITY_CREATED',
-          isSuccess: true,
-        });
-        return activity;
-      },
-      { isolationLevel: 'Serializable' },
-    );
+          return activity;
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   private readonly active = {
@@ -343,63 +348,65 @@ export class ActivitiesService {
     scope: ScopeType,
     dto: RegisterActivityDto,
   ) {
-    await this.prisma.$transaction(
-      async (tx) => {
-        const activity = await tx.activities.findFirst({
-          where: { id, ...this.active, ...this.visibility(actorId, scope) },
-          include: { form: { select: { form: true } } },
-        });
-        if (!activity) throw new NotFoundException('النشاط غير متاح');
-        const formAnswers = this.checkFormAnswers(
-          activity.form.form,
-          dto.formAnswers,
-        );
-        const halaqaIds = (
-          await tx.halaqaActivities.findMany({
-            where: { activityId: id },
-            select: { halaqaId: true },
-          })
-        ).map(({ halaqaId }) => halaqaId);
-        const student = await tx.students.findFirst({
-          where: {
-            id: dto.studentId,
-            ...(scope === ScopeType.ASSIGNED_CLASS && halaqaIds.length
-              ? {
-                  enrollments: {
-                    some: {
-                      halaqaId: { in: halaqaIds },
-                      endedAt: null,
-                      halaqa: {
-                        staffAssignments: {
-                          some: { staffId: actorId, endedAt: null },
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          const activity = await tx.activities.findFirst({
+            where: { id, ...this.active, ...this.visibility(actorId, scope) },
+            include: { form: { select: { form: true } } },
+          });
+          if (!activity) throw new NotFoundException('النشاط غير متاح');
+          const formAnswers = this.checkFormAnswers(
+            activity.form.form,
+            dto.formAnswers,
+          );
+          const halaqaIds = (
+            await tx.halaqaActivities.findMany({
+              where: { activityId: id },
+              select: { halaqaId: true },
+            })
+          ).map(({ halaqaId }) => halaqaId);
+          const student = await tx.students.findFirst({
+            where: {
+              id: dto.studentId,
+              ...(scope === ScopeType.ASSIGNED_CLASS && halaqaIds.length
+                ? {
+                    enrollments: {
+                      some: {
+                        halaqaId: { in: halaqaIds },
+                        endedAt: null,
+                        halaqa: {
+                          staffAssignments: {
+                            some: { staffId: actorId, endedAt: null },
+                          },
                         },
                       },
                     },
-                  },
-                }
-              : {}),
-          },
-          select: { id: true },
-        });
-        if (!student)
-          throw new UnprocessableEntityException(
-            'هذا الطالب غير متاح للتسجيل في النشاط',
-          );
-        const result = await tx.activityParticipants.createMany({
-          data: { studentId: student.id, activityId: id, formAnswers },
-          skipDuplicates: true,
-        });
-        if (result.count)
-          await this.audit.record(tx, {
-            actorId,
-            targetId: id,
-            targetType: 'ACTIVITY',
-            actionType: 'ACTIVITY_REGISTRATION',
-            isSuccess: true,
+                  }
+                : {}),
+            },
+            select: { id: true },
           });
-      },
-      { isolationLevel: 'Serializable' },
-    );
+          if (!student)
+            throw new UnprocessableEntityException(
+              'هذا الطالب غير متاح للتسجيل في النشاط',
+            );
+          const result = await tx.activityParticipants.createMany({
+            data: { studentId: student.id, activityId: id, formAnswers },
+            skipDuplicates: true,
+          });
+          if (result.count)
+            await this.audit.record(tx, {
+              actorId,
+              targetId: id,
+              targetType: 'ACTIVITY',
+              actionType: 'ACTIVITY_REGISTRATION',
+              isSuccess: true,
+            });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   private previousActivity(actorId: string, id: string, scope: ScopeType) {
@@ -430,56 +437,58 @@ export class ActivitiesService {
     scope: ScopeType,
     dto: RegisterGuestDto | ReturningGuestDto,
   ) {
-    await this.prisma.$transaction(
-      async (tx) => {
-        const activity = await tx.activities.findFirst({
-          where: { id, ...this.active, ...this.visibility(actorId, scope) },
-          select: { id: true, form: { select: { form: true } } },
-        });
-        if (!activity) throw new NotFoundException('النشاط غير متاح');
-        const formAnswers = this.checkFormAnswers(
-          activity.form.form,
-          dto.formAnswers,
-        );
-        if ('guestId' in dto) {
-          const guest = await tx.guests.findFirst({
-            where: {
-              id: dto.guestId,
-              activityEntries: this.previousActivity(actorId, id, scope),
-            },
-            select: { id: true },
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          const activity = await tx.activities.findFirst({
+            where: { id, ...this.active, ...this.visibility(actorId, scope) },
+            select: { id: true, form: { select: { form: true } } },
           });
-          if (!guest) throw new NotFoundException('الضيف غير متاح للتسجيل');
-          const result = await tx.activityParticipants.createMany({
-            data: { activityId: id, guestId: guest.id, formAnswers },
-            skipDuplicates: true,
-          });
-          if (!result.count) return;
-        } else {
-          await tx.activityParticipants.create({
-            data: {
-              formAnswers,
-              activity: { connect: { id } },
-              guest: {
-                create: {
-                  fullName: dto.fullName,
-                  guardianName: dto.guardianName,
-                  guardianPhone: dto.guardianPhone,
+          if (!activity) throw new NotFoundException('النشاط غير متاح');
+          const formAnswers = this.checkFormAnswers(
+            activity.form.form,
+            dto.formAnswers,
+          );
+          if ('guestId' in dto) {
+            const guest = await tx.guests.findFirst({
+              where: {
+                id: dto.guestId,
+                activityEntries: this.previousActivity(actorId, id, scope),
+              },
+              select: { id: true },
+            });
+            if (!guest) throw new NotFoundException('الضيف غير متاح للتسجيل');
+            const result = await tx.activityParticipants.createMany({
+              data: { activityId: id, guestId: guest.id, formAnswers },
+              skipDuplicates: true,
+            });
+            if (!result.count) return;
+          } else {
+            await tx.activityParticipants.create({
+              data: {
+                formAnswers,
+                activity: { connect: { id } },
+                guest: {
+                  create: {
+                    fullName: dto.fullName,
+                    guardianName: dto.guardianName,
+                    guardianPhone: dto.guardianPhone,
+                  },
                 },
               },
-            },
+            });
+          }
+          await this.audit.record(tx, {
+            actorId,
+            targetId: id,
+            targetType: 'ACTIVITY',
+            actionType: 'ACTIVITY_REGISTRATION',
+            isSuccess: true,
           });
-        }
-        await this.audit.record(tx, {
-          actorId,
-          targetId: id,
-          targetType: 'ACTIVITY',
-          actionType: 'ACTIVITY_REGISTRATION',
-          isSuccess: true,
-        });
-      },
-      { isolationLevel: 'Serializable' },
-    );
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   async attendance(
@@ -488,42 +497,44 @@ export class ActivitiesService {
     scope: ScopeType,
     dto: ActivityAttendanceDto,
   ) {
-    await this.prisma.$transaction(
-      async (tx) => {
-        const activity = await tx.activities.findFirst({
-          where: { id, ...this.active, ...this.visibility(actorId, scope) },
-          select: { date: true, participants: { select: { id: true } } },
-        });
-        if (!activity) throw new NotFoundException('النشاط غير متاح');
-        if (!isActivityDay(activity.date))
-          throw new ForbiddenException('يُسجل الحضور في يوم النشاط فقط');
-        const ids = new Set(activity.participants.map((p) => p.id));
-        const present = dto.present ?? [];
-        if (
-          dto.roster.length !== ids.size ||
-          [...dto.roster, ...present].some((id) => !ids.has(id))
-        )
-          throw new UnprocessableEntityException(
-            'تغيرت قائمة المشاركين. أعد تحميل الصفحة',
-          );
-        await tx.activityParticipants.updateMany({
-          where: { activityId: id, id: { notIn: present } },
-          data: { attendanceStatus: 'ABSENT', attendedAt: null },
-        });
-        if (present.length)
-          await tx.activityParticipants.updateMany({
-            where: { activityId: id, id: { in: present } },
-            data: { attendanceStatus: 'PRESENT', attendedAt: new Date() },
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          const activity = await tx.activities.findFirst({
+            where: { id, ...this.active, ...this.visibility(actorId, scope) },
+            select: { date: true, participants: { select: { id: true } } },
           });
-        await this.audit.record(tx, {
-          actorId,
-          targetId: id,
-          targetType: 'ACTIVITY',
-          actionType: 'ACTIVITY_ATTENDANCE',
-          isSuccess: true,
-        });
-      },
-      { isolationLevel: 'Serializable' },
-    );
+          if (!activity) throw new NotFoundException('النشاط غير متاح');
+          if (!isActivityDay(activity.date))
+            throw new ForbiddenException('يُسجل الحضور في يوم النشاط فقط');
+          const ids = new Set(activity.participants.map((p) => p.id));
+          const present = dto.present ?? [];
+          if (
+            dto.roster.length !== ids.size ||
+            [...dto.roster, ...present].some((id) => !ids.has(id))
+          )
+            throw new UnprocessableEntityException(
+              'تغيرت قائمة المشاركين. أعد تحميل الصفحة',
+            );
+          await tx.activityParticipants.updateMany({
+            where: { activityId: id, id: { notIn: present } },
+            data: { attendanceStatus: 'ABSENT', attendedAt: null },
+          });
+          if (present.length)
+            await tx.activityParticipants.updateMany({
+              where: { activityId: id, id: { in: present } },
+              data: { attendanceStatus: 'PRESENT', attendedAt: new Date() },
+            });
+          await this.audit.record(tx, {
+            actorId,
+            targetId: id,
+            targetType: 'ACTIVITY',
+            actionType: 'ACTIVITY_ATTENDANCE',
+            isSuccess: true,
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 }

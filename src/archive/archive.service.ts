@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,16 +32,95 @@ export class ArchiveService {
     private readonly auth: AuthorizationService,
   ) {}
 
-  async restore(kind: 'terms' | 'halaqas' | 'activities', id: string) {
+  async restore(
+    kind: 'terms' | 'halaqas' | 'activities',
+    id: string,
+    actorId: string,
+  ) {
     await this.db.$transaction(async (tx) => {
       const data = { archivedAt: null };
-      if (kind === 'halaqas') {
-        await tx.halaqas.update({ where: { id }, data });
-      } else if (kind === 'activities') {
-        await tx.activities.update({ where: { id }, data });
+      const notFound = () =>
+        new NotFoundException('السجل غير موجود أو غير مؤرشف');
+      const restored = {
+        TERM: [] as string[],
+        HALAQA: [] as string[],
+        ACTIVITY: [] as string[],
+      };
+
+      if (kind === 'terms') {
+        const term = await tx.terms.findFirst({
+          where: { id, archivedAt: { not: null } },
+          select: { archivedAt: true },
+        });
+        if (!term) throw notFound();
+        // Children archived by the cascade share the parent's exact archivedAt.
+        const halaqas = await tx.halaqas.findMany({
+          where: { termId: id, archivedAt: term.archivedAt },
+          select: { id: true },
+        });
+        const activities = await tx.activities.findMany({
+          where: {
+            archivedAt: term.archivedAt,
+            halaqaActivities: { some: { halaqa: { termId: id } } },
+          },
+          select: { id: true },
+        });
+        restored.TERM.push(id);
+        restored.HALAQA.push(...halaqas.map((h) => h.id));
+        restored.ACTIVITY.push(...activities.map((a) => a.id));
+      } else if (kind === 'halaqas') {
+        const halaqa = await tx.halaqas.findFirst({
+          where: { id, archivedAt: { not: null } },
+          select: { archivedAt: true, term: { select: { archivedAt: true } } },
+        });
+        if (!halaqa) throw notFound();
+        if (halaqa.term.archivedAt)
+          throw new ConflictException('استعد الفصل أولًا');
+        const activities = await tx.activities.findMany({
+          where: {
+            archivedAt: halaqa.archivedAt,
+            halaqaActivities: { some: { halaqaId: id } },
+          },
+          select: { id: true },
+        });
+        restored.HALAQA.push(id);
+        restored.ACTIVITY.push(...activities.map((a) => a.id));
       } else {
-        await tx.terms.update({ where: { id }, data });
+        const activity = await tx.activities.findFirst({
+          where: { id, archivedAt: { not: null } },
+          select: {
+            halaqaActivities: {
+              select: { halaqa: { select: { archivedAt: true } } },
+            },
+          },
+        });
+        if (!activity) throw notFound();
+        const links = activity.halaqaActivities;
+        if (links.length && links.every((l) => l.halaqa.archivedAt))
+          throw new ConflictException('استعد إحدى حلقات النشاط أولًا');
+        restored.ACTIVITY.push(id);
       }
+
+      await tx.terms.updateMany({ where: { id: { in: restored.TERM } }, data });
+      await tx.halaqas.updateMany({
+        where: { id: { in: restored.HALAQA } },
+        data,
+      });
+      await tx.activities.updateMany({
+        where: { id: { in: restored.ACTIVITY } },
+        data,
+      });
+      await tx.auditEvents.createMany({
+        data: (['TERM', 'HALAQA', 'ACTIVITY'] as const).flatMap((target) =>
+          restored[target].map((targetId) => ({
+            actorId,
+            targetId,
+            targetType: target,
+            actionType: `${target}_RESTORED` as const,
+            isSuccess: true,
+          })),
+        ),
+      });
     });
   }
 

@@ -64,7 +64,9 @@ export class AuthService {
 
     //inactive account
     if (staff.status === StaffStatus.INACTIVE)
-      throw new UnauthorizedException('staff is inactive');
+      throw new UnauthorizedException(
+        'هذا الحساب موقوف. تواصل مع إدارة المركز.',
+      );
 
     // Onboarding
     if (staff.status === StaffStatus.PENDING && staff.mustChangePassword) {

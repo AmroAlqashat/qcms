@@ -125,7 +125,7 @@ export class ArchiveController {
     ) {
       throw new ForbiddenException('ليس لديك صلاحية لاستعادة هذا السجل');
     }
-    await this.archive.restore(kind, id);
+    await this.archive.restore(kind, id, actor.id);
   }
 
   @Post('activities')
