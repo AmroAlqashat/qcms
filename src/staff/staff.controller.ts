@@ -734,7 +734,7 @@ export class StaffController {
       halaqaAssignmentOptions,
       activityAssignmentOptions,
       effectivePermissionCount: staff.effectivePermissionCount,
-      activeNav: 'staff',
+      activeNav: id === actor.id ? 'profile' : 'staff',
     };
   }
 

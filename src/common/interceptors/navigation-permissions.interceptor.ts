@@ -39,6 +39,12 @@ export class NavigationPermissionsInterceptor implements NestInterceptor {
         'read',
         ScopeType.CENTER_WIDE,
       ),
+      canViewStaffInvitations: await this.authorizationSerivce.hasPermission(
+        request.user.id,
+        'staff_invitations',
+        'read',
+        ScopeType.CENTER_WIDE,
+      ),
       canViewRoles: await this.authorizationSerivce.hasPermission(
         request.user.id,
         'roles',

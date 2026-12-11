@@ -91,6 +91,7 @@ async function bootstrap() {
       partialsDir: join(__dirname, '..', 'views', 'partials'),
       helpers: {
         eq: (a: any, b: any) => a === b,
+        or: (...args: unknown[]) => args.slice(0, -1).some(Boolean),
         // Lets a view add page-specific assets to slots in the layout:
         //   {{#section "styles"}}<link ...>{{/section}}  ->  {{{_sections.styles}}}
         // Views render before their layout, so the slot is filled in time.
