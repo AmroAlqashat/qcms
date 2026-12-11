@@ -1,0 +1,114 @@
+// Public student registration page: the built-in form (fixed + extra fields)
+// rendered by Form.io and sent as JSON to the same URL.
+//
+// On submit:
+//   1. Form.io checks the fields (form.submit() rejects if invalid;
+//      nosubmit = true stops it from sending anything itself)
+//   2. POST { _csrf, formAnswers }
+//   3. 201 -> success message; 422 / 409 -> message box
+(() => {
+  // The page has its own submit button, so Form.io's buttons are removed.
+  function withoutButtons(components) {
+    return (components ?? [])
+      .filter((component) => component.type !== 'button')
+      .map((component) => ({
+        ...component,
+        ...(component.components && { components: withoutButtons(component.components) }),
+        ...(component.columns && {
+          columns: component.columns.map((column) => ({
+            ...column,
+            components: withoutButtons(column.components),
+          })),
+        }),
+      }));
+  }
+
+  async function init() {
+    const page = document.querySelector('[data-register-page]');
+    const root = document.querySelector('[data-register-form]');
+    const schemaElement = document.querySelector('[data-form-schema]');
+    if (!page || !root || !schemaElement || !window.Formio) return;
+
+    const errorBox = page.querySelector('[data-register-error-box]');
+    const errorMessage = page.querySelector('[data-register-error-message]');
+    const submitButton = page.querySelector('[data-register-submit]');
+    const submitLabel = page.querySelector('[data-register-submit-label]');
+    const success = document.querySelector('[data-register-success]');
+
+    let form;
+    try {
+      const schema = JSON.parse(schemaElement.textContent);
+      schema.components = withoutButtons(schema.components);
+      root.replaceChildren();
+      form = await Formio.createForm(root, schema, {
+        ...window.qcmsFormioI18n(),
+        noAlerts: true,
+      });
+      form.nosubmit = true;
+    } catch {
+      const message = document.createElement('p');
+      message.className = 'text-sm text-red-700';
+      message.setAttribute('role', 'alert');
+      message.textContent = 'تعذر تحميل النموذج. حدّث الصفحة وحاول مرة أخرى.';
+      root.replaceChildren(message);
+      root.removeAttribute('aria-busy');
+      submitButton.disabled = true;
+      return;
+    }
+    root.removeAttribute('aria-busy');
+
+    function showError(message) {
+      errorMessage.textContent = message;
+      errorBox.hidden = false;
+      errorBox.focus();
+    }
+
+    function setBusy(busy) {
+      submitButton.disabled = busy;
+      submitLabel.textContent = busy ? 'جارٍ الإرسال…' : 'إرسال الطلب';
+    }
+
+    page.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.hidden = true;
+      setBusy(true);
+
+      let submission;
+      try {
+        submission = await form.submit();
+      } catch {
+        setBusy(false);
+        root.querySelector('.has-error input, .has-error select, .has-error textarea')?.focus();
+        return;
+      }
+
+      try {
+        const response = await fetch(page.dataset.action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ _csrf: page.dataset.csrf, formAnswers: submission.data }),
+        });
+        const body = await response.json().catch(() => ({}));
+
+        if (response.ok) {
+          page.hidden = true;
+          success.hidden = false;
+          success.focus();
+          return;
+        }
+
+        showError(body.errors?.formAnswers ?? body.message ?? 'تعذر إرسال الطلب. حاول مرة أخرى.');
+      } catch {
+        showError('تعذر الاتصال بالخادم. تحقق من اتصالك ثم حاول مرة أخرى.');
+      }
+      setBusy(false);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

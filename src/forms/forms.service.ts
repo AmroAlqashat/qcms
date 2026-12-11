@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -15,9 +16,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EditFormDto } from './dto/edit-form.dto';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { SettingsService } from '../settings/settings.service';
+import { fixedKeyClash, withFixedFields } from '../common/built-in-forms';
 
 const FORM_EDIT_LOCKED_MESSAGE = 'لا يمكن تعديل النموذج لأنه مستخدم في نشاط';
 const FORM_DELETE_LOCKED_MESSAGE = 'لا يمكن حذف النموذج لأنه مستخدم في نشاط';
+const REGISTRATION_EDIT_LOCKED_MESSAGE =
+  'لا يمكن تعديل النموذج والتسجيل مفتوح. أغلق التسجيل أولًا';
 
 @Injectable()
 export class FormsService {
@@ -25,6 +30,7 @@ export class FormsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly authorizationService: AuthorizationService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async getForms() {
@@ -32,9 +38,13 @@ export class FormsService {
       select: {
         id: true,
         name: true,
+        builtInType: true,
         _count: { select: { activities: true } },
       },
-      orderBy: { name: 'asc' },
+      orderBy: [
+        { builtInType: { sort: 'asc', nulls: 'last' } },
+        { name: 'asc' },
+      ],
     });
   }
 
@@ -45,6 +55,7 @@ export class FormsService {
         id: true,
         name: true,
         form: true,
+        builtInType: true,
         _count: { select: { activities: true } },
       },
     });
@@ -83,6 +94,19 @@ export class FormsService {
 
   async editForm(actorId: string, formId: string, editFormDto: EditFormDto) {
     const { name, form } = editFormDto;
+    const existing = await this.getForm(formId);
+    const builtInType = existing.builtInType;
+
+    if (builtInType) {
+      const clash = fixedKeyClash(builtInType, form.components);
+      if (clash)
+        throw new UnprocessableEntityException({
+          message: clash,
+          errors: { form: clash },
+        });
+      if ((await this.settingsService.getRegistrationStatus()).isEnabled)
+        throw new ConflictException(REGISTRATION_EDIT_LOCKED_MESSAGE);
+    }
 
     await this.prisma.$transaction(async (tx) => {
       if (await this.isActivityFormLocked(formId, tx)) {
@@ -92,7 +116,8 @@ export class FormsService {
       const result = await tx.forms.updateMany({
         where: { id: formId },
         data: {
-          name,
+          // A built-in form keeps the name given in code.
+          ...(!builtInType && { name }),
           form: {
             display: form.display,
             // Safe: it came from a JSON request and validateFormComponents
@@ -122,9 +147,10 @@ export class FormsService {
         if (await this.isActivityFormLocked(formId, tx)) {
           throw new ConflictException(FORM_DELETE_LOCKED_MESSAGE);
         }
+        await this.assertNotBuiltIn(formId, tx);
 
         const result = await tx.forms.deleteMany({
-          where: { id: formId },
+          where: { id: formId, builtInType: null },
         });
 
         if (result.count === 0) {
@@ -165,49 +191,90 @@ export class FormsService {
     return linkedActivitiesCount > 0;
   }
 
-  async formsListView(userId: string, scope: ScopeType, selectedId?: string) {
+  async assertNotBuiltIn(
+    formId: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    const form = await tx.forms.findUnique({
+      where: { id: formId },
+      select: { builtInType: true },
+    });
+    if (form?.builtInType)
+      throw new ConflictException('لا يمكن حذف نموذج أساسي في النظام');
+  }
+
+  // Why the form can't be edited now, or undefined if it can.
+  async editLockMessage(formId: string, builtInType: string | null) {
+    if (builtInType)
+      return (await this.settingsService.getRegistrationStatus()).isEnabled
+        ? REGISTRATION_EDIT_LOCKED_MESSAGE
+        : undefined;
+    return (await this.isActivityFormLocked(formId))
+      ? FORM_EDIT_LOCKED_MESSAGE
+      : undefined;
+  }
+
+  async formsListView(
+    userId: string,
+    scope: ScopeType,
+    registrationUrl: string,
+    selectedId?: string,
+  ) {
     const forms = await this.getForms();
     const firstId = selectedId ?? forms[0]?.id;
 
-    const [selected, canCreateForm, canEditForm, canDeleteForm, lockEdit] =
-      await Promise.all([
-        firstId ? this.getForm(firstId) : null,
-        this.authorizationService.hasPermission(
-          userId,
-          'forms',
-          'create',
-          scope,
-        ),
-        this.authorizationService.hasPermission(
-          userId,
-          'forms',
-          'update',
-          scope,
-        ),
-        this.authorizationService.hasPermission(
-          userId,
-          'forms',
-          'delete',
-          scope,
-        ),
-        firstId ? this.isActivityFormLocked(firstId) : false,
-      ]);
+    const [
+      selected,
+      canCreateForm,
+      canEditForm,
+      canDeleteForm,
+      canEditSettings,
+      registration,
+    ] = await Promise.all([
+      firstId ? this.getForm(firstId) : null,
+      this.authorizationService.hasPermission(userId, 'forms', 'create', scope),
+      this.authorizationService.hasPermission(userId, 'forms', 'update', scope),
+      this.authorizationService.hasPermission(userId, 'forms', 'delete', scope),
+      this.authorizationService.hasPermission(
+        userId,
+        'settings',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ),
+      this.settingsService.getRegistrationStatus(),
+    ]);
+    const lockMessage =
+      selected &&
+      (await this.editLockMessage(selected.id, selected.builtInType));
+
+    const toItem = (form: (typeof forms)[number]) => ({
+      id: form.id,
+      name: form.name,
+      activitiesCount: form._count.activities,
+      isSelected: form.id === selected?.id,
+    });
 
     return {
-      forms: forms.map((form) => ({
-        id: form.id,
-        name: form.name,
-        activitiesCount: form._count.activities,
-        isSelected: form.id === selected?.id,
-      })),
+      forms: forms.map(toItem),
+      builtInForms: forms.filter((form) => form.builtInType).map(toItem),
+      activityForms: forms.filter((form) => !form.builtInType).map(toItem),
+      registration,
       selected: selected && {
         id: selected.id,
         name: selected.name,
-        form: selected.form,
+        form: withFixedFields(selected.builtInType, selected.form),
         activitiesCount: selected._count.activities,
-        isLocked: lockEdit,
+        isLocked: Boolean(lockMessage),
+        lockMessage,
+        isBuiltIn: Boolean(selected.builtInType),
+        registrationUrl,
       },
-      permissions: { canCreateForm, canEditForm, canDeleteForm },
+      permissions: {
+        canCreateForm,
+        canEditForm,
+        canDeleteForm,
+        canEditSettings,
+      },
       title: selected ? `${selected.name} · النماذج` : 'النماذج',
       activeNav: 'forms',
       sectionTitle: 'النماذج',

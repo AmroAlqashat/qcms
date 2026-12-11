@@ -35,10 +35,11 @@ export class SettingsDto {
   @IsISO4217CurrencyCode({ message: 'اختر رمز عملة صالحًا مثل JOD' })
   currency: string;
 
-  // Boolean('false') is true, so do not use implicit boolean conversion here.
-  @Transform(({ value }: { value: unknown }) =>
-    value === 'true' ? true : value === 'false' ? false : value,
-  )
+  // The switch sends a hidden "false" and, when on, a "true" after it.
+  @Transform(({ value }: { value: unknown }) => {
+    const last: unknown = Array.isArray(value) ? value.at(-1) : value;
+    return last === 'true' ? true : last === 'false' ? false : last;
+  })
   @IsBoolean({ message: 'اختر فتح التسجيل أو إغلاقه' })
   registrationOpen: boolean;
 

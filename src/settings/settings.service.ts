@@ -1,11 +1,15 @@
-import { ConsoleLogger, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ScopeType } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsDto } from './dto/settings.dto';
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
   private cache = new Map<string, { value: number; expiresAt: number }>();
   private readonly ttlMs = 60_000;
   private readonly defaultTimeOut = 30;
@@ -81,6 +85,16 @@ export class SettingsService {
           currentByKey.has(key) && currentByKey.get(key) !== value,
       );
 
+      if (
+        changed.some(([key, value]) => key === 'registrationOpen' && value) &&
+        !(await tx.terms.count({ where: { archivedAt: null } }))
+      )
+        throw new UnprocessableEntityException({
+          errors: {
+            registrationOpen: 'لا يمكن فتح التسجيل: لا يوجد فصل دراسي نشط',
+          },
+        });
+
       for (const [key, value] of changed) {
         await tx.settings.update({
           where: { key },
@@ -99,6 +113,25 @@ export class SettingsService {
       await this.refresh('sessionInactivityTimeoutMinutes');
 
     return changedKeys.length;
+  }
+
+  async getRegistrationStatus() {
+    const [setting, activeTerms] = await Promise.all([
+      this.prisma.settings.findUnique({
+        where: { key: 'registrationOpen' },
+        select: { value: true },
+      }),
+      this.prisma.terms.count({ where: { archivedAt: null } }),
+    ]);
+    const isEnabled = setting?.value === true;
+    const hasActiveTerm = activeTerms > 0;
+    return {
+      isEnabled,
+      hasActiveTerm,
+      isOpen: isEnabled && hasActiveTerm,
+      stalled: isEnabled && !hasActiveTerm,
+      cannotOpen: !isEnabled && !hasActiveTerm,
+    };
   }
 
   async refresh(key?: string): Promise<void> {

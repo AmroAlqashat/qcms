@@ -17,6 +17,8 @@ import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-
 import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { EditFormDto } from './dto/edit-form.dto';
+import { fixedFieldsOf, withFixedFields } from '../common/built-in-forms';
+import { registrationUrl } from '../common/registration-url';
 
 @Controller('forms')
 export class FormsController {
@@ -36,9 +38,14 @@ export class FormsController {
   async showMainFormPage(
     @ActorEndpointPermissionScope() scope: ScopeType,
     @CurrentUser() user: { id: string },
+    @Req() request: Request,
   ) {
     this.formsService.assertCenterWideScope(scope);
-    return this.formsService.formsListView(user.id, scope);
+    return this.formsService.formsListView(
+      user.id,
+      scope,
+      registrationUrl(request),
+    );
   }
 
   // Create and edit share one builder view; `action` tells its JS where to save.
@@ -54,6 +61,7 @@ export class FormsController {
     return {
       name: '',
       form: { display: 'form', components: [] },
+      fixedForm: { display: 'form', components: fixedFieldsOf(null) },
       action: '/forms/create',
       title: 'إنشاء نموذج',
       activeNav: 'forms',
@@ -73,12 +81,25 @@ export class FormsController {
   ) {
     this.formsService.assertCenterWideScope(scope);
     const form = await this.formsService.getForm(formId);
+    const lockMessage = await this.formsService.editLockMessage(
+      formId,
+      form.builtInType,
+    );
 
     return {
       name: form.name,
-      form: form.form,
+      // Locked shows the whole form; the builder edits only the extra fields.
+      form: lockMessage
+        ? withFixedFields(form.builtInType, form.form)
+        : form.form,
+      fixedForm: {
+        display: 'form',
+        components: fixedFieldsOf(form.builtInType),
+      },
+      isBuiltIn: Boolean(form.builtInType),
       action: `/forms/edit/${form.id}`,
-      isLocked: await this.formsService.isActivityFormLocked(formId),
+      isLocked: Boolean(lockMessage),
+      lockMessage,
       title: 'تعديل نموذج',
       activeNav: 'forms',
       sectionTitle: 'تعديل نموذج',
@@ -173,6 +194,7 @@ export class FormsController {
     @ActorEndpointPermissionScope() scope: ScopeType,
   ) {
     this.formsService.assertCenterWideScope(scope);
+    await this.formsService.assertNotBuiltIn(formId);
     const form = await this.formsService.getForm(formId);
 
     return {
@@ -198,8 +220,14 @@ export class FormsController {
     @Param('id') formId: string,
     @ActorEndpointPermissionScope() scope: ScopeType,
     @CurrentUser() user: { id: string },
+    @Req() request: Request,
   ) {
     this.formsService.assertCenterWideScope(scope);
-    return this.formsService.formsListView(user.id, scope, formId);
+    return this.formsService.formsListView(
+      user.id,
+      scope,
+      registrationUrl(request),
+      formId,
+    );
   }
 }

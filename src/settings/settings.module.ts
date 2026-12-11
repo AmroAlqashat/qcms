@@ -8,5 +8,6 @@ import { AuthorizationModule } from '../authorization/authorization.module';
   imports: [PrismaModule, AuthorizationModule],
   controllers: [SettingsController],
   providers: [SettingsService],
+  exports: [SettingsService],
 })
 export class SettingsModule {}

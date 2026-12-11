@@ -13,7 +13,7 @@
 .form-builder-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'name' 'palette' 'tabs' 'canvas';
+  grid-template-areas: 'name' 'fixed' 'palette' 'tabs' 'canvas';
   align-items: start;
 }
 
@@ -23,9 +23,10 @@
     grid-template-columns: 19rem minmax(0, 1fr);
     /* The palette spans all rows; its extra height goes to the form row
        only, so the tabs stay attached to the form area. */
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     grid-template-areas:
       'palette name'
+      'palette fixed'
       'palette tabs'
       'palette canvas';
     column-gap: 1.25rem;
@@ -37,6 +38,8 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'name' 'tabs' 'canvas';
 }
+/* The preview already shows the fixed fields first. */
+.form-builder-layout[data-mode='preview'] .form-builder-fixed,
 .form-builder-layout[data-mode='preview'] .formbuilder > .formcomponents,
 .form-builder-layout[data-mode='preview'] .formbuilder > .formarea,
 .form-builder-layout[data-mode='preview'] [data-build-hint] {
@@ -46,6 +49,16 @@
 .form-builder-layout .form-builder-name {
   grid-area: name;
   margin-bottom: 1rem;
+}
+.form-builder-layout .form-builder-fixed {
+  grid-area: fixed;
+  margin-bottom: 1rem;
+}
+.form-builder-layout .form-builder-fixed > summary::-webkit-details-marker {
+  display: none;
+}
+.form-builder-layout .form-builder-fixed[open] .disclosure-chevron {
+  transform: rotate(180deg);
 }
 .form-builder-layout .form-builder-tabs {
   grid-area: tabs;

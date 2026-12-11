@@ -13,7 +13,7 @@ export async function seedSettings(
   const defaults = [
     { key: 'centerName', value: 'مركز النور لتحفيظ القرآن الكريم' },
     { key: 'currency', value: 'JOD' },
-    { key: 'registrationOpen', value: true },
+    { key: 'registrationOpen', value: false },
     { key: 'sessionInactivityTimeoutMinutes', value: 30 },
     { key: 'delegateAccessExpiryHours', value: 24 },
   ] as const;

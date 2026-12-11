@@ -39,7 +39,7 @@
         <a href="/forms" class="inline-flex min-h-10 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 hover:bg-slate-50">إلغاء</a>
       {{/if}}
       <button type="submit" form="form-builder-form" data-save-button
-        {{#if isLocked}}disabled title="مقفل: النموذج مستخدم في نشاط"{{else}}title="حفظ (Ctrl+S)"{{/if}}
+        {{#if isLocked}}disabled title="{{lockMessage}}"{{else}}title="حفظ (Ctrl+S)"{{/if}}
         class="inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#2b827a] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#216c65] disabled:cursor-not-allowed disabled:opacity-70">
         {{#if isLocked}}{{> ui/icon name="lock" class="h-4 w-4"}}{{else}}{{> ui/icon name="check" class="h-4 w-4"}}{{/if}}<span data-save-label>حفظ النموذج</span>
       </button>
@@ -49,7 +49,7 @@
   {{#if isLocked}}
     <div role="alert" class="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-[#fff9ef] p-3 text-sm leading-7 text-[#92600c]">
       {{> ui/icon name="lock" class="mt-1 h-4 w-4 shrink-0"}}
-      <p>لا يمكن تعديل النموذج لأنه مستخدم في نشاط. يمكنك معاينته فقط.</p>
+      <p>{{lockMessage}}. يمكنك معاينته فقط.</p>
     </div>
     {{#> forms/preview-page title=name}}
       <div class="formio-scope" data-form-preview aria-busy="true">
@@ -71,11 +71,39 @@
     {{!-- Only the name is inside the <form>: Form.io's own inputs (its search
           box, its edit popup) must not submit it. The save button points here. --}}
     <form id="form-builder-form" novalidate class="form-builder-name rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      {{> ui/field id="form-name" name="name" label="اسم النموذج" value=name required=true maxlength="200" hint="يظهر للموظفين عند اختيار نموذج التسجيل للنشاط."}}
-      <p class="mt-3 flex items-start gap-1.5 rounded-lg bg-[#f0faf9] px-3 py-2 text-xs leading-6 text-[#195954]">
-        {{> ui/icon name="info" class="mt-1 h-3.5 w-3.5 shrink-0"}}الرقم الوطني وتاريخ الميلاد يُطلبان تلقائيًا في صفحة التسجيل، فلا تضفهما هنا.
-      </p>
+      {{#if isBuiltIn}}
+        <p class="mb-2 text-sm font-semibold">اسم النموذج</p>
+        <p class="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-700">
+          {{> ui/icon name="lock" class="h-4 w-4 shrink-0 text-slate-400"}}{{name}}
+        </p>
+        <p class="mt-1 text-xs leading-6 text-slate-600">اسم النموذج الأساسي ثابت في النظام.</p>
+        <input type="hidden" id="form-name" name="name" value="{{name}}">
+        <p id="form-name-error" class="mt-1 text-xs text-red-700" hidden></p>
+      {{else}}
+        {{> ui/field id="form-name" name="name" label="اسم النموذج" value=name required=true maxlength="200" hint="يظهر للموظفين عند اختيار نموذج التسجيل للنشاط."}}
+      {{/if}}
     </form>
+
+    {{#if fixedForm}}
+      <details open class="form-builder-fixed rounded-2xl border border-[#a8dfdc] bg-[#f0faf9] shadow-sm" data-fixed-fields>
+        <summary class="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-[#287a73]">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#287a73]">
+            {{> ui/icon name="lock" class="h-4 w-4"}}
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-extrabold text-[#195954]">الحقول الأساسية</span>
+            <span class="block text-xs leading-6 text-[#287a73]">ثابتة في النظام ولا يمكن تعديلها أو حذفها. تُطلب أولًا في صفحة التسجيل، ثم حقول هذا النموذج.</span>
+          </span>
+          {{> ui/icon name="down" class="disclosure-chevron h-4 w-4 shrink-0 text-[#287a73]"}}
+        </summary>
+        <div class="rounded-b-2xl border-t border-[#a8dfdc] bg-white p-4 sm:p-5">
+          <div class="formio-scope form-preview-page" data-fixed-preview aria-busy="true">
+            <p class="text-sm text-slate-500" role="status">جارٍ تحميل الحقول الأساسية…</p>
+          </div>
+        </div>
+        <script type="application/json" data-fixed-schema>{{{json fixedForm}}}</script>
+      </details>
+    {{/if}}
 
     <div role="tablist" aria-label="طريقة عرض النموذج" class="form-builder-tabs flex items-center gap-1 rounded-t-2xl border border-b-0 border-slate-200 bg-white p-2">
       <button type="button" role="tab" id="form-tab-build" aria-controls="form-panel-build" aria-selected="true" data-builder-tab="build"
@@ -86,7 +114,7 @@
         class="inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#287a73] aria-selected:bg-[#f0faf9] aria-selected:text-[#195954]">
         {{> ui/icon name="eye" class="h-4 w-4"}}المعاينة
       </button>
-      <p class="ms-auto hidden px-2 text-xs text-slate-500 sm:block" data-build-hint>اسحب الحقول من القائمة وأفلتها في النموذج</p>
+      <p class="ms-auto hidden px-2 text-xs text-slate-500 sm:block" data-build-hint>{{#if isBuiltIn}}اسحب الحقول الإضافية وأفلتها هنا{{else}}اسحب الحقول من القائمة وأفلتها في النموذج{{/if}}</p>
     </div>
 
     <div id="form-panel-build" role="tabpanel" aria-labelledby="form-tab-build" class="formio-scope form-builder-root" data-builder-root aria-busy="true">

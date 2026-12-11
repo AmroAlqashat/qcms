@@ -1,6 +1,10 @@
 import 'dotenv/config';
-import { PrismaClient } from '../src/prisma/generated/client';
+import {
+  BuiltInFormPurpose,
+  PrismaClient,
+} from '../src/prisma/generated/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
+import { BUILT_IN_FORMS } from '../src/common/built-in-forms';
 
 const starterForm = {
   id: 'a1387869-0b48-4db5-be4c-68c18ace06e8',
@@ -43,6 +47,25 @@ const starterForm = {
   },
 };
 
+// Starts with no extra fields: the admin adds them from the forms page.
+const registrationForm = {
+  builtInType: BuiltInFormPurpose.STUDENT_REGISTRATION,
+  name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
+  form: {
+    display: 'form',
+    components: [
+      {
+        type: 'button',
+        key: 'submit',
+        label: 'إرسال الطلب',
+        action: 'submit',
+        theme: 'primary',
+        input: true,
+      },
+    ],
+  },
+};
+
 async function main() {
   const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   try {
@@ -51,7 +74,14 @@ async function main() {
       create: starterForm,
       update: {},
     });
-    console.log('Activity registration starter form is available.');
+    await prisma.forms.upsert({
+      where: { builtInType: registrationForm.builtInType },
+      create: registrationForm,
+      update: { name: registrationForm.name },
+    });
+    console.log(
+      'Activity starter form and student registration form are available.',
+    );
   } finally {
     await prisma.$disconnect();
   }

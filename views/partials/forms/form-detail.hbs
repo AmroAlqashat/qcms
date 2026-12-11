@@ -6,19 +6,23 @@
       <div class="min-w-0">
         <h2 id="form-detail-title" class="break-words text-xl font-extrabold">{{selected.name}}</h2>
         <p class="mt-1 text-xs leading-6 text-slate-500">
-          {{#if selected.activitiesCount}}مستخدم في {{selected.activitiesCount}} نشاط{{else}}غير مرتبط بأي نشاط بعد{{/if}}
+          {{#if selected.isBuiltIn}}
+            نموذج أساسي: حقوله الأساسية ثابتة، ويمكنك إضافة حقول بعدها.
+          {{else}}
+            {{#if selected.activitiesCount}}مستخدم في {{selected.activitiesCount}} نشاط{{else}}غير مرتبط بأي نشاط بعد{{/if}}
+          {{/if}}
         </p>
         {{#if selected.isLocked}}
           <p id="form-lock-note" class="mt-2 inline-flex items-start gap-1.5 rounded-lg bg-[#fff9ef] px-2.5 py-1 text-xs leading-6 text-[#92600c]">
             {{> ui/icon name="lock" class="mt-1 h-3.5 w-3.5 shrink-0"}}
-            مقفل للتعديل والحذف: النموذج مستخدم في نشاط.
+            {{selected.lockMessage}}
           </p>
         {{/if}}
       </div>
       <div class="flex flex-wrap gap-2">
         {{#if permissions.canEditForm}}
           {{#if selected.isLocked}}
-            <button type="button" disabled aria-describedby="form-lock-note" title="مقفل: النموذج مستخدم في نشاط"
+            <button type="button" disabled aria-describedby="form-lock-note" title="{{selected.lockMessage}}"
               class="inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold text-slate-400">
               {{> ui/icon name="lock"}}تعديل
             </button>
@@ -30,7 +34,8 @@
           {{/if}}
         {{/if}}
         {{#if permissions.canDeleteForm}}
-          {{#if selected.isLocked}}
+          {{#if selected.isBuiltIn}}
+          {{else if selected.isLocked}}
             <button type="button" disabled aria-describedby="form-lock-note" title="مستخدم في نشاط"
               class="inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold text-slate-400">
               {{> ui/icon name="lock"}}حذف
@@ -45,6 +50,7 @@
         {{/if}}
       </div>
     </header>
+    {{#if selected.isBuiltIn}}{{> forms/registration-status}}{{/if}}
     <div class="p-5 sm:p-6">
       {{#> forms/preview-page title=selected.name}}
         <div class="formio-scope" data-form-preview aria-busy="true">

@@ -8,6 +8,7 @@ import 'dotenv/config';
 import {
   ActivityLevel,
   AttendanceStatus,
+  BuiltInFormPurpose,
   JobTitle,
   Prisma,
   PrismaClient,
@@ -22,6 +23,11 @@ import { initializeSuperadmin } from '../src/setup/helpers/initialize-superadmin
 import { validateFormComponents } from '../src/forms/helpers/validate-form-components';
 import { validateFormAnswers } from '../src/forms/helpers/validate-form-answers';
 import { seedPermissions } from './seed-permissions';
+import {
+  BUILT_IN_FORMS,
+  fixedKeyClash,
+  withFixedFields,
+} from '../src/common/built-in-forms';
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -253,6 +259,59 @@ const visitForm = {
   ],
 };
 
+// Extra fields of the built-in student registration form.
+const registrationExtras = {
+  display: 'form',
+  components: [
+    {
+      type: 'select',
+      key: 'memorizedParts',
+      label: 'كم جزءًا يحفظ الطالب؟',
+      input: true,
+      dataSrc: 'values',
+      data: {
+        values: [
+          { label: 'لا شيء بعد', value: 'none' },
+          { label: 'من 1 إلى 5 أجزاء', value: '1to5' },
+          { label: 'من 6 إلى 15 جزءًا', value: '6to15' },
+          { label: 'أكثر من 15 جزءًا', value: 'over15' },
+        ],
+      },
+      validate: { required: true },
+    },
+    {
+      type: 'radio',
+      key: 'studiedBefore',
+      label: 'هل درس الطالب في مركز تحفيظ من قبل؟',
+      input: true,
+      values: [
+        { label: 'نعم', value: 'yes' },
+        { label: 'لا', value: 'no' },
+      ],
+      validate: { required: true },
+    },
+    {
+      type: 'textarea',
+      key: 'notes',
+      label: 'ملاحظات لإدارة المركز',
+      input: true,
+      validate: { maxLength: 500 },
+    },
+    {
+      type: 'button',
+      key: 'submit',
+      label: 'إرسال الطلب',
+      input: true,
+      action: 'submit',
+    },
+  ],
+};
+
+const registrationAnswers = (
+  memorizedParts: string,
+  studiedBefore: string,
+) => ({ memorizedParts, studiedBefore });
+
 // Check our own demo data with the app's own rules, so the demo never
 // contains something the app itself would reject.
 function assertValid() {
@@ -268,6 +327,30 @@ function assertValid() {
     const result = validateFormAnswers(demoForm, sample);
     if (result.error) throw new Error(`Demo answers invalid: ${result.error}`);
   }
+
+  const extrasError =
+    validateFormComponents(registrationExtras.components) ??
+    fixedKeyClash(
+      BuiltInFormPurpose.STUDENT_REGISTRATION,
+      registrationExtras.components,
+    );
+  if (extrasError) throw new Error(`Registration form invalid: ${extrasError}`);
+  const registration = validateFormAnswers(
+    withFixedFields(
+      BuiltInFormPurpose.STUDENT_REGISTRATION,
+      registrationExtras,
+    ),
+    {
+      studentFullName: 'طالب تجريبي',
+      nationalId: '9900000099',
+      dateOfBirth: '2014-01-01T00:00:00.000Z',
+      guardianFullName: 'ولي أمر تجريبي',
+      guardianPrimaryPhone: '0790000000',
+      ...registrationAnswers('none', 'no'),
+    },
+  );
+  if (registration.error)
+    throw new Error(`Registration answers invalid: ${registration.error}`);
 }
 
 async function main() {
@@ -867,6 +950,7 @@ async function main() {
       decidedById: null,
       decidedAt: null,
       rejectionReason: null,
+      formAnswers: registrationAnswers('1to5', 'no'),
     },
     {
       studentId: students.layla,
@@ -875,6 +959,7 @@ async function main() {
       decidedById: adminId,
       decidedAt: at(-29, '09:00'),
       rejectionReason: null,
+      formAnswers: registrationAnswers('6to15', 'yes'),
     },
     {
       studentId: students.yousef,
@@ -883,6 +968,7 @@ async function main() {
       decidedById: adminId,
       decidedAt: at(-3, '09:00'),
       rejectionReason: 'لا توجد مقاعد شاغرة في حلقة الفجر.',
+      formAnswers: registrationAnswers('none', 'no'),
     },
   ];
   for (const row of registrations)
@@ -923,6 +1009,16 @@ async function main() {
       create: row,
     });
   }
+
+  await prisma.forms.upsert({
+    where: { builtInType: BuiltInFormPurpose.STUDENT_REGISTRATION },
+    update: { form: registrationExtras },
+    create: {
+      builtInType: BuiltInFormPurpose.STUDENT_REGISTRATION,
+      name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
+      form: registrationExtras,
+    },
+  });
 
   // ---------- activities ----------
   const activityRows = [
@@ -1210,7 +1306,13 @@ async function main() {
     })),
   );
   console.log('Forms');
-  console.table(formRows.map((row) => ({ name: row.name, state: row.note })));
+  console.table([
+    ...formRows.map((row) => ({ name: row.name, state: row.note })),
+    {
+      name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
+      state: `built-in, 3 extra fields: ${origin}/register (closed until opened from the forms page)`,
+    },
+  ]);
   console.log('Activity assignments');
   console.table(
     activityAssignments.map((row) => ({

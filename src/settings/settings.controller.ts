@@ -17,6 +17,7 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { registrationUrl } from '../common/registration-url';
 
 @Controller('settings')
 export class SettingsController {
@@ -31,6 +32,7 @@ export class SettingsController {
   async showSettingsPage(
     @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
     @CurrentUser() user: { id: string },
+    @Req() request: Request,
   ) {
     const settings = await this.settingsService.getSettings(
       actorEndpointPermissionScope,
@@ -38,6 +40,8 @@ export class SettingsController {
 
     return {
       settings,
+      registration: await this.settingsService.getRegistrationStatus(),
+      registrationUrl: registrationUrl(request),
       initialSettings: JSON.stringify(
         Object.fromEntries(
           Object.entries(settings).map(([key, setting]) => [
@@ -82,6 +86,8 @@ export class SettingsController {
         layout: false,
         isHtmx: true,
         settings,
+        registration: await this.settingsService.getRegistrationStatus(),
+        registrationUrl: registrationUrl(request),
         initialSettings: JSON.stringify(
           Object.fromEntries(
             Object.entries(settings).map(([key, setting]) => [

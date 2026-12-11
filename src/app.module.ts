@@ -23,6 +23,7 @@ import { HalaqasModule } from './halaqas/halaqas.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { FormsModule } from './forms/forms.module';
 import { ApplicationsModule } from './applications/applications.module';
+import { RegistrationModule } from './registration/registration.module';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { ApplicationsModule } from './applications/applications.module';
     ArchiveModule,
     FormsModule,
     ApplicationsModule,
+    RegistrationModule,
   ],
   controllers: [AppController],
   providers: [

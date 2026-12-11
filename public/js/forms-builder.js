@@ -23,6 +23,14 @@
   const LAYOUT_TYPES = ['panel', 'fieldset', 'columns'];
   const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
+  // A built-in form's fixed fields: shown above the builder, never saved.
+  const fixedSchemaElement = page.querySelector('[data-fixed-schema]');
+  const fixedComponents = fixedSchemaElement
+    ? JSON.parse(fixedSchemaElement.textContent).components
+    : [];
+  const fixedKeys = new Set();
+  Formio.Utils.eachComponent(fixedComponents, (component) => fixedKeys.add(component.key), true);
+
   // Edit popup allowlist: per tab, the settings admins may change. Every
   // other setting, and the API / Logic / Layout tabs, are removed. An
   // allowlist also hides settings that future Form.io versions add.
@@ -135,7 +143,7 @@
     const key = String(originalUpdateKey.call(this, data) ?? '')
       .replace(/[^A-Za-z0-9_]/g, '')
       .replace(/^[^A-Za-z]+/, '');
-    return KEY_PATTERN.test(key) ? key : data.type;
+    return KEY_PATTERN.test(key) && !fixedKeys.has(key) ? key : data.type;
   };
 
   const nameForm = document.getElementById('form-builder-form');
@@ -209,6 +217,20 @@
     saveButton.disabled = value;
     saveButton.setAttribute('aria-busy', String(value));
     saveLabel.textContent = value ? 'جارٍ الحفظ…' : 'حفظ النموذج';
+  }
+
+  const fixedRoot = page.querySelector('[data-fixed-preview]');
+  if (fixedRoot) {
+    Formio.createForm(fixedRoot, { display: 'form', components: fixedComponents }, {
+      ...window.qcmsFormioI18n(),
+      readOnly: true,
+      noAlerts: true,
+    })
+      .then(() => fixedRoot.removeAttribute('aria-busy'))
+      .catch(() => {
+        fixedRoot.removeAttribute('aria-busy');
+        fixedRoot.textContent = 'تعذر عرض الحقول الأساسية.';
+      });
   }
 
   Formio.builder(builderRoot, schema, {
@@ -302,10 +324,14 @@
     if (title) title.textContent = nameInput.value.trim() || 'نموذج بدون اسم';
     preview?.destroy();
     previewRoot.replaceChildren();
-    preview = await Formio.createForm(previewRoot, builder.schema, {
-      ...window.qcmsFormioI18n(),
-      noAlerts: true,
-    });
+    preview = await Formio.createForm(
+      previewRoot,
+      { display: 'form', components: [...fixedComponents, ...builder.schema.components] },
+      {
+        ...window.qcmsFormioI18n(),
+        noAlerts: true,
+      },
+    );
     preview.nosubmit = true;
   }
 

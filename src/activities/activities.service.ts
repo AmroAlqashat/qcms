@@ -90,6 +90,7 @@ export class ActivitiesService {
 
   async getFormOptions() {
     return this.prisma.forms.findMany({
+      where: { builtInType: null },
       select: { id: true, name: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -115,8 +116,8 @@ export class ActivitiesService {
             });
           }
 
-          const form = await tx.forms.findUnique({
-            where: { id: createActivityDto.formId },
+          const form = await tx.forms.findFirst({
+            where: { id: createActivityDto.formId, builtInType: null },
             select: { id: true },
           });
           if (!form)

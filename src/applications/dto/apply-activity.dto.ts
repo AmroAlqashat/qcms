@@ -1,15 +1,12 @@
 import { Transform } from 'class-transformer';
 import { IsISO8601, Matches } from 'class-validator';
 import { FormAnswers } from '../../forms/dto/form-answers.decorator';
+import { toLatinDigits } from '../../common/latin-digits';
 
-// Arabic-Indic (٠-٩) and Persian (۰-۹) digits -> 0-9, and no spaces.
+// Latin digits and no spaces.
 function latinDigits({ value }: { value: unknown }) {
   return typeof value === 'string'
-    ? value
-        .replace(/[٠-٩۰-۹]/g, (d) =>
-          String(d.charCodeAt(0) - (d <= '٩' ? 0x660 : 0x6f0)),
-        )
-        .replace(/\s/g, '')
+    ? toLatinDigits(value).replace(/\s/g, '')
     : value;
 }
 

@@ -198,10 +198,11 @@ model HalaqaActivities {
 }
 
 model Forms {
-  id         String       @id @default(uuid())
-  name       String
-  form       Json
-  activities Activities[]
+  id          String              @id @default(uuid())
+  name        String
+  form        Json
+  builtInType BuiltInFormPurpose? @unique
+  activities  Activities[]
 }
 
 model Enrollments {
@@ -294,6 +295,7 @@ model TermRegistrations {
   decidedById     String?
   decidedAt       DateTime?
   rejectionReason String?
+  formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
   term            Terms              @relation(fields: [termId], references: [id])
 
@@ -361,6 +363,10 @@ model permission_resources {
   eng_name    String        @unique(map: "resource_eng_name_unique")
   arb_name    String
   permissions Permissions[]
+}
+
+enum BuiltInFormPurpose {
+  STUDENT_REGISTRATION
 }
 
 enum OtpPurpose {
