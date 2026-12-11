@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthorizationService } from '../../authorization/authorization.service';
-import { ScopeType } from '../../prisma/generated/client';
 
 @Injectable()
 export class NavigationPermissionsInterceptor implements NestInterceptor {
@@ -32,62 +31,22 @@ export class NavigationPermissionsInterceptor implements NestInterceptor {
     // Adding these flages in locals so UI can use them.
     // The purpos of this interceptor to not add these flags in controller return for each controller in the system.
     // And why this interceptor runs before controller and not after because some controller in the system do res.render directly.
+    const permissionKeys = await this.authorizationSerivce.getPermissionKeys(
+      request.user.id,
+    );
     response.locals.navigationPermissions = {
-      canViewStaff: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'staff_members',
-        'read',
-        ScopeType.CENTER_WIDE,
+      canViewStaff: permissionKeys.has('staff_members:read:CENTER_WIDE'),
+      canViewStaffInvitations: permissionKeys.has(
+        'staff_invitations:read:CENTER_WIDE',
       ),
-      canViewStaffInvitations: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'staff_invitations',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
-      canViewRoles: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'roles',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
-      canViewSettings: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'settings',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
-      canViewForms: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'forms',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
-      canViewTerms: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'terms',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
+      canViewRoles: permissionKeys.has('roles:read:CENTER_WIDE'),
+      canViewSettings: permissionKeys.has('settings:read:CENTER_WIDE'),
+      canViewForms: permissionKeys.has('forms:read:CENTER_WIDE'),
+      canViewTerms: permissionKeys.has('terms:read:CENTER_WIDE'),
       canViewActivities:
-        (await this.authorizationSerivce.hasPermission(
-          request.user.id,
-          'activities',
-          'read',
-          ScopeType.CENTER_WIDE,
-        )) ||
-        (await this.authorizationSerivce.hasPermission(
-          request.user.id,
-          'activities',
-          'read',
-          ScopeType.ASSIGNED_CLASS,
-        )),
-      canViewArchive: await this.authorizationSerivce.hasPermission(
-        request.user.id,
-        'archive',
-        'read',
-        ScopeType.CENTER_WIDE,
-      ),
+        permissionKeys.has('activities:read:CENTER_WIDE') ||
+        permissionKeys.has('activities:read:ASSIGNED_CLASS'),
+      canViewArchive: permissionKeys.has('archive:read:CENTER_WIDE'),
     };
 
     return next.handle();

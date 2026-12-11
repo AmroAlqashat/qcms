@@ -14,6 +14,7 @@ import { wantsHtml } from '../../../common/wants-html';
 import { EditStaffDto } from '../../dto/edit-staff.dto';
 import { StaffService } from '../../staff.service';
 import { staffShell } from '../staff-shell';
+import { HttpExceptionFilter } from '../../../common/filters/http-exception.filter';
 
 @Catch(ConflictException, UnprocessableEntityException)
 export class EditStaffErrorFilter implements ExceptionFilter {
@@ -23,6 +24,7 @@ export class EditStaffErrorFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const req = ctx.getRequest<Request>();
     const res = ctx.getResponse<Response>();
+    if (res.headersSent) return;
     const status = exception.getStatus();
     const body = exception.getResponse();
 
@@ -54,11 +56,17 @@ export class EditStaffErrorFilter implements ExceptionFilter {
       throw new UnauthorizedException('يرجى تسجيل الدخول أولًا');
     }
 
-    const staff = await this.staffService.showStaffEditPage(
-      staffId,
-      request.user.id,
-      request.actorEndpointPermissionScope,
-    );
+    // A throw here would escape the filter and crash the process.
+    let staff: Awaited<ReturnType<StaffService['showStaffEditPage']>>;
+    try {
+      staff = await this.staffService.showStaffEditPage(
+        staffId,
+        request.user.id,
+        request.actorEndpointPermissionScope,
+      );
+    } catch (error) {
+      return new HttpExceptionFilter().catch(error, host);
+    }
     const form = req.body as Partial<EditStaffDto>;
 
     res

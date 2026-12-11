@@ -13,6 +13,7 @@ export class CreateHalaqaErrorFilter implements ExceptionFilter {
   catch(exception: HttpException, host: ArgumentsHost) {
     const request = host.switchToHttp().getRequest<Request>();
     const response = host.switchToHttp().getResponse<Response>();
+    if (response.headersSent) return;
     if (!wantsHtml(request)) {
       response.status(exception.getStatus()).json(exception.getResponse());
       return;

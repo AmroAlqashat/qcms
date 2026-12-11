@@ -73,6 +73,11 @@ export class StaffService {
       );
   }
 
+  assertNotOwnPermissions(actorId: string, staffId: string): void {
+    if (actorId === staffId)
+      throw new ForbiddenException('لا يمكنك تعديل صلاحياتك بنفسك');
+  }
+
   private assertStaffScope(
     actorId: string,
     staffId: string,
@@ -191,6 +196,7 @@ export class StaffService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+    this.assertNotOwnPermissions(actorId, staffId);
     // The form replaces only the assignments this editor can manage.
     // Empty selections preserve every assignment outside that authority.
     const { roleIds = [], permissions = [] } = editPermissionsDto;

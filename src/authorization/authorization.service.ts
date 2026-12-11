@@ -190,6 +190,58 @@ export class AuthorizationService {
     return grants;
   }
 
+  // Every active grant as 'resource:action:scope', loaded in one call.
+  async getPermissionKeys(staffId: string) {
+    const staff = await this.prisma.staffMembers.findUnique({
+      where: { id: staffId },
+      select: {
+        roleGrants: {
+          where: { revokedAt: null },
+          select: {
+            role: {
+              select: {
+                rolePermissions: {
+                  select: {
+                    scopeType: true,
+                    permission: {
+                      select: {
+                        permission_resources: { select: { eng_name: true } },
+                        permission_actions: { select: { eng_name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        directPermissionGrants: {
+          where: { revokedAt: null },
+          select: {
+            scopeType: true,
+            permission: {
+              select: {
+                permission_resources: { select: { eng_name: true } },
+                permission_actions: { select: { eng_name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const grants = [
+      ...(staff?.directPermissionGrants ?? []),
+      ...(staff?.roleGrants.flatMap(({ role }) => role.rolePermissions) ?? []),
+    ];
+    return new Set(
+      grants.map(
+        (grant) =>
+          `${grant.permission.permission_resources.eng_name}:${grant.permission.permission_actions.eng_name}:${grant.scopeType}`,
+      ),
+    );
+  }
+
   async hasPermission(
     staffId: string,
     resource: string,

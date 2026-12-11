@@ -180,6 +180,7 @@ export class StaffController {
     @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
     @CurrentUser() user: { id: string },
   ) {
+    this.staffService.assertNotOwnPermissions(user.id, staffId);
     await this.staffService.assertStaffManageable(staffId);
     // GET: load the available choices and the staff member's active selections.
     // The partial uses selected/selectedScope to reopen the saved state.
@@ -443,7 +444,8 @@ export class StaffController {
             ScopeType.CENTER_WIDE,
           )) &&
           !staff.isDeleted &&
-          !staff.isSuperAdmin,
+          !staff.isSuperAdmin &&
+          staff.id !== actor.id,
         canDelete:
           (await this.authorizationService.hasPermission(
             actor.id,
@@ -718,7 +720,8 @@ export class StaffController {
             ScopeType.CENTER_WIDE,
           )) &&
           !staff.isDeleted &&
-          !staff.isSuperAdmin,
+          !staff.isSuperAdmin &&
+          staff.id !== actor.id,
         canDelete:
           (await this.authorizationService.hasPermission(
             actor.id,
