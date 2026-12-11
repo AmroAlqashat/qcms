@@ -79,6 +79,12 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     scopes: 'C',
   },
   {
+    resource: 'الأرشيف',
+    category: 'السجل والأرشيف',
+    scopes: 'C',
+    actions: ['read', 'create', 'update'],
+  },
+  {
     resource: 'الفصول الدراسية',
     category: 'الحلقات والأنشطة',
     scopes: 'C',

@@ -411,6 +411,7 @@ async function main() {
     'students',
     'enrollments',
     'forms',
+    'archive',
   ]);
 
   async function upsertRole(

@@ -76,6 +76,12 @@ export class NavigationPermissionsInterceptor implements NestInterceptor {
           'read',
           ScopeType.ASSIGNED_CLASS,
         )),
+      canViewArchive: await this.authorizationSerivce.hasPermission(
+        request.user.id,
+        'archive',
+        'read',
+        ScopeType.CENTER_WIDE,
+      ),
     };
 
     return next.handle();

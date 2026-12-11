@@ -169,12 +169,12 @@ export class ArchiveService {
           }[]
         >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`
       : [];
-    const [canRestoreTerms, canRestoreHalaqas, canRestoreActivities] =
-      await Promise.all([
-        this.auth.hasPermission(actorId, 'terms', 'update', 'CENTER_WIDE'),
-        this.auth.hasPermission(actorId, 'halaqas', 'update', 'CENTER_WIDE'),
-        this.auth.hasPermission(actorId, 'activities', 'update', 'CENTER_WIDE'),
-      ]);
+    const canRestore = await this.auth.hasPermission(
+      actorId,
+      'archive',
+      'update',
+      'CENTER_WIDE',
+    );
     const link = (n: number) =>
       '/archive?' +
       new URLSearchParams({ type, q: search, page: String(n) }).toString();
@@ -182,13 +182,7 @@ export class ArchiveService {
       ...row,
       label: { terms: 'فصل', halaqas: 'حلقة', activities: 'نشاط' }[row.kind],
       date: row.archivedAt.toLocaleDateString('ar-JO'),
-      canRestore:
-        row.directlyArchived &&
-        (row.kind === 'terms'
-          ? canRestoreTerms
-          : row.kind === 'halaqas'
-            ? canRestoreHalaqas
-            : canRestoreActivities),
+      canRestore: row.directlyArchived && canRestore,
       groupOnly: false,
       children: [],
     }));
@@ -257,22 +251,10 @@ export class ArchiveService {
         : visibleRows;
     return {
       rows: groupedRows,
-      canArchiveActivities: await this.auth.hasPermission(
+      canArchive: await this.auth.hasPermission(
         actorId,
-        'activities',
-        'delete',
-        'CENTER_WIDE',
-      ),
-      canArchiveTerms: await this.auth.hasPermission(
-        actorId,
-        'terms',
-        'delete',
-        'CENTER_WIDE',
-      ),
-      canArchiveHalaqas: await this.auth.hasPermission(
-        actorId,
-        'halaqas',
-        'delete',
+        'archive',
+        'create',
         'CENTER_WIDE',
       ),
       terms,

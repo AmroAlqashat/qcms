@@ -11,18 +11,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { Controller, Get, Query, Render } from '@nestjs/common';
-import { AuthenticatedOnly } from '../auth/decorators/route-access.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { AuthorizationService } from '../authorization/authorization.service';
 import { ArchiveService } from './archive.service';
 @Controller('archive')
 export class ArchiveController {
-  constructor(
-    private readonly archive: ArchiveService,
-    private readonly authorization: AuthorizationService,
-  ) {}
+  constructor(private readonly archive: ArchiveService) {}
   @Get()
-  @AuthenticatedOnly()
+  @Permission({ permission_resource: 'archive', permission_action: 'read' })
   @Render('archive/list')
   async list(
     @CurrentUser() actor: { id: string },
@@ -44,7 +39,7 @@ export class ArchiveController {
   }
 
   @Get('terms/new')
-  @Permission({ permission_resource: 'terms', permission_action: 'delete' })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Render('archive/confirm')
   async selectterms(@ActorEndpointPermissionScope() scope: ScopeType) {
     this.requireCenter(scope);
@@ -55,7 +50,7 @@ export class ArchiveController {
     };
   }
   @Post('terms')
-  @Permission({ permission_resource: 'terms', permission_action: 'delete' })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Redirect('/archive', 303)
   async archiveterms(
     @Body('id', ParseUUIDPipe) id: string,
@@ -67,7 +62,7 @@ export class ArchiveController {
   }
 
   @Get('halaqas/new')
-  @Permission({ permission_resource: 'halaqas', permission_action: 'delete' })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Render('archive/confirm')
   async selecthalaqas(@ActorEndpointPermissionScope() scope: ScopeType) {
     this.requireCenter(scope);
@@ -78,7 +73,7 @@ export class ArchiveController {
     };
   }
   @Post('halaqas')
-  @Permission({ permission_resource: 'halaqas', permission_action: 'delete' })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Redirect('/archive', 303)
   async archivehalaqas(
     @Body('id', ParseUUIDPipe) id: string,
@@ -90,10 +85,7 @@ export class ArchiveController {
   }
 
   @Get('activities/new')
-  @Permission({
-    permission_resource: 'activities',
-    permission_action: 'delete',
-  })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Render('archive/confirm')
   async selectActivities(@ActorEndpointPermissionScope() scope: ScopeType) {
     this.requireCenter(scope);
@@ -105,34 +97,23 @@ export class ArchiveController {
   }
 
   @Post('restore/:id')
-  @AuthenticatedOnly()
+  @Permission({ permission_resource: 'archive', permission_action: 'update' })
   @Redirect('/archive', 303)
   async restoreFromArchive(
     @Param('id', ParseUUIDPipe) id: string,
     @Body('kind') kind: unknown,
     @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
   ) {
+    this.requireCenter(scope);
     if (kind !== 'terms' && kind !== 'halaqas' && kind !== 'activities') {
       throw new BadRequestException('نوع السجل غير صالح');
-    }
-    if (
-      !(await this.authorization.hasPermission(
-        actor.id,
-        kind,
-        'update',
-        'CENTER_WIDE',
-      ))
-    ) {
-      throw new ForbiddenException('ليس لديك صلاحية لاستعادة هذا السجل');
     }
     await this.archive.restore(kind, id, actor.id);
   }
 
   @Post('activities')
-  @Permission({
-    permission_resource: 'activities',
-    permission_action: 'delete',
-  })
+  @Permission({ permission_resource: 'archive', permission_action: 'create' })
   @Redirect('/archive', 303)
   async archiveActivity(
     @Body('id', ParseUUIDPipe) id: string,
