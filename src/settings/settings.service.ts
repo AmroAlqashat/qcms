@@ -1,5 +1,9 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ScopeType } from '@prisma/client';
+import {
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ScopeType } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsDto } from './dto/settings.dto';
 
@@ -68,40 +72,66 @@ export class SettingsService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
-    // Fetch current settings.
-    const dbSettings = await this.prisma.settings.findMany({
-      distinct: ['key'],
-      orderBy: [{ setAt: 'desc' }, { id: 'desc' }],
-      select: { key: true, value: true },
+
+    const changedKeys = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.settings.findMany({
+        select: { key: true, value: true },
+      });
+      const currentByKey = new Map(current.map((row) => [row.key, row.value]));
+
+      // The DTO already converts form strings, so values compare by type.
+      const changed = Object.entries(settingsDto).filter(
+        ([key, value]) =>
+          currentByKey.has(key) && currentByKey.get(key) !== value,
+      );
+
+      if (
+        changed.some(([key, value]) => key === 'registrationOpen' && value) &&
+        !(await tx.terms.count({ where: { archivedAt: null } }))
+      )
+        throw new UnprocessableEntityException({
+          errors: {
+            registrationOpen: 'لا يمكن فتح التسجيل: لا يوجد فصل دراسي نشط',
+          },
+        });
+
+      for (const [key, value] of changed) {
+        await tx.settings.update({
+          where: { key },
+          data: {
+            value: value as string | number | boolean,
+            setAt: new Date(),
+            setById: actorId,
+          },
+        });
+      }
+      return changed.map(([key]) => key);
     });
 
-    // Convert the submitted settings to an array of key/value objects.
-    const newSettings = Object.entries(settingsDto).map(([key, value]) => ({
-      key,
-      value: value as string | number | boolean,
-    }));
+    // Cache reloads the new value.
+    if (changedKeys.includes('sessionInactivityTimeoutMinutes'))
+      await this.refresh('sessionInactivityTimeoutMinutes');
 
-    const changedSettings: {
-      key: string;
-      value: string | number | boolean;
-      setById: string;
-    }[] = [];
+    return changedKeys.length;
+  }
 
-    // Store only changed settings whose keys already exist in the database.
-    for (const dbSetting of dbSettings) {
-      for (const newSetting of newSettings) {
-        if (dbSetting.key !== newSetting.key) continue;
-        if (dbSetting.value === newSetting.value) continue;
-
-        changedSettings.push({
-          key: newSetting.key,
-          value: newSetting.value,
-          setById: actorId,
-        });
-        this.cache.delete(dbSetting.key);
-      }
-    }
-    return await this.prisma.settings.createMany({ data: changedSettings });
+  async getRegistrationStatus() {
+    const [setting, activeTerms] = await Promise.all([
+      this.prisma.settings.findUnique({
+        where: { key: 'registrationOpen' },
+        select: { value: true },
+      }),
+      this.prisma.terms.count({ where: { archivedAt: null } }),
+    ]);
+    const isEnabled = setting?.value === true;
+    const hasActiveTerm = activeTerms > 0;
+    return {
+      isEnabled,
+      hasActiveTerm,
+      isOpen: isEnabled && hasActiveTerm,
+      stalled: isEnabled && !hasActiveTerm,
+      cannotOpen: !isEnabled && !hasActiveTerm,
+    };
   }
 
   async refresh(key?: string): Promise<void> {

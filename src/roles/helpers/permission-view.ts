@@ -1,4 +1,4 @@
-import type { Prisma, ScopeType } from '@prisma/client';
+import type { Prisma, ScopeType } from '../../prisma/generated/client';
 import { scopeLabels } from '../../common/scope-labels-map';
 import type {
   PermissionGroup,

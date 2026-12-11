@@ -1,4 +1,4 @@
-import { StaffStatus } from '@prisma/client';
+import { StaffStatus } from '../../prisma/generated/client';
 
 const statusLabels: Record<StaffStatus, string> = {
   ACTIVE: 'نشط',

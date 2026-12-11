@@ -1,6 +1,11 @@
 import { config } from 'dotenv';
 import { actionKeys, resourceKeys } from './permission-catalog-labels';
-import { Prisma, PrismaClient, ScopeType } from '@prisma/client';
+import {
+  Prisma,
+  PrismaClient,
+  ScopeType,
+} from '../src/prisma/generated/client';
+import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 
 // C = CENTER_WIDE, H = ASSIGNED_CLASS, O = OWN_ACCOUNT.
 const crudActions = [
@@ -74,6 +79,12 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     scopes: 'C',
   },
   {
+    resource: 'الأرشيف',
+    category: 'السجل والأرشيف',
+    scopes: 'C',
+    actions: ['read', 'create', 'update'],
+  },
+  {
     resource: 'الفصول الدراسية',
     category: 'الحلقات والأنشطة',
     scopes: 'C',
@@ -85,6 +96,12 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
   },
   {
     resource: 'الأنشطة',
+    scopeOverrides: { read: 'CH' },
+    category: 'الحلقات والأنشطة',
+    scopes: 'C',
+  },
+  {
+    resource: 'النماذج',
     category: 'الحلقات والأنشطة',
     scopes: 'C',
   },
@@ -189,6 +206,10 @@ function getScopeType(code: string): ScopeType {
 export async function seedPermissions(tx: Prisma.TransactionClient) {
   const resources = new Map<string, number>();
   const actions = new Map<string, number>();
+  const superadminRoles = await tx.roles.findMany({
+    where: { isSuperAdminRole: true },
+    select: { id: true },
+  });
 
   for (const item of permissionCatalog) {
     if (!resources.has(item.resource)) {
@@ -223,23 +244,24 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
       create: { resource, action, category: item.category, allowedScopes },
     });
 
-    // Existing superadmin roles also need this newly introduced permission.
-    // Normal roles receive it only through explicit assignment by an admin.
-    if (resourceKeys[item.resource] === 'staff_invitations') {
-      const superadminRoles = await tx.roles.findMany({
-        where: { isSuperAdminRole: true },
-        select: { id: true },
-      });
-      if (superadminRoles.length) {
-        await tx.rolePermissions.createMany({
-          data: superadminRoles.map((role) => ({
+    // Superadmin roles always hold every permission, including ones added
+    // after setup (initialize-superadmin only grants what existed then).
+    // Same scope rule as setup: center-wide when allowed. Normal roles get
+    // new permissions only when an admin assigns them.
+    if (superadminRoles.length) {
+      const scopes = allowedScopes.includes(ScopeType.CENTER_WIDE)
+        ? [ScopeType.CENTER_WIDE]
+        : allowedScopes;
+      await tx.rolePermissions.createMany({
+        data: superadminRoles.flatMap((role) =>
+          scopes.map((scopeType) => ({
             roleId: role.id,
             permissionId: permission.id,
-            scopeType: ScopeType.CENTER_WIDE,
+            scopeType,
           })),
-          skipDuplicates: true,
-        });
-      }
+        ),
+        skipDuplicates: true,
+      });
     }
   }
 
@@ -249,7 +271,7 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
 // Importing this file only exposes the seed function; CLI execution owns its client.
 if (require.main === module) {
   config();
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   prisma
     .$transaction((tx) => seedPermissions(tx), { timeout: 30_000 })
     .then((count) => console.log(`Seeded ${count} permissions.`))

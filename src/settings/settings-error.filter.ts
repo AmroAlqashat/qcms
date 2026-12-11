@@ -6,10 +6,11 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { wantsHtml } from '../common/wants-html';
 import { SettingsService } from './settings.service';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { registrationUrl } from '../common/registration-url';
 
 type ActorEndpointPermissionScopedRequest = Request & {
   actorEndpointPermissionScope?: ScopeType;
@@ -60,7 +61,8 @@ export class SettingsErrorFilter implements ExceptionFilter {
       'sessionInactivityTimeoutMinutes',
       'delegateAccessExpiryHours',
     ]) {
-      const value = body[key];
+      const raw = body[key];
+      const value: unknown = Array.isArray(raw) ? raw.at(-1) : raw;
       settings[key] = {
         value: ['string', 'number', 'boolean'].includes(typeof value)
           ? value
@@ -79,6 +81,8 @@ export class SettingsErrorFilter implements ExceptionFilter {
       response.setHeader('HX-Reswap', 'outerHTML');
     }
     response.status(422).render('settings/settings-page', {
+      registration: await this.settingsService.getRegistrationStatus(),
+      registrationUrl: registrationUrl(request),
       layout: isHtmx ? false : 'main',
       isHtmx,
       activeNav: 'settings',

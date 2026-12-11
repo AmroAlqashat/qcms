@@ -1,5 +1,10 @@
 import { config } from 'dotenv';
-import { Prisma, PrismaClient, StaffStatus } from '@prisma/client';
+import {
+  Prisma,
+  PrismaClient,
+  StaffStatus,
+} from '../src/prisma/generated/client';
+import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 
 export async function seedSettings(
   tx: Prisma.TransactionClient,
@@ -8,7 +13,7 @@ export async function seedSettings(
   const defaults = [
     { key: 'centerName', value: 'مركز النور لتحفيظ القرآن الكريم' },
     { key: 'currency', value: 'JOD' },
-    { key: 'registrationOpen', value: true },
+    { key: 'registrationOpen', value: false },
     { key: 'sessionInactivityTimeoutMinutes', value: 30 },
     { key: 'delegateAccessExpiryHours', value: 24 },
   ] as const;
@@ -62,7 +67,7 @@ async function main(prisma: PrismaClient) {
 // Setup supplies its transaction; direct CLI execution creates a separate client.
 if (require.main === module) {
   config();
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   main(prisma)
     .catch((error: unknown) => {
       console.error(

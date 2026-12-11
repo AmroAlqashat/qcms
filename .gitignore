@@ -4,6 +4,10 @@
 /build
 /tmp
 /public/css/source.css
+/public/css/formio-scope.css
+/public/vendor/formio/
+# Prisma client, made by `npx prisma generate`
+/src/prisma/generated/
 
 # Logs
 logs

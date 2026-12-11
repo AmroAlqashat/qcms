@@ -1,3 +1,4 @@
+import { ArchiveModule } from './archive/archive.module';
 import { SetupModule } from './setup/setup.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -17,6 +18,12 @@ import { SettingsModule } from './settings/settings.module';
 import { MailModule } from './mail/mail.module';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { NavigationPermissionsInterceptor } from './common/interceptors/navigation-permissions.interceptor';
+import { TermsModule } from './terms/terms.module';
+import { HalaqasModule } from './halaqas/halaqas.module';
+import { ActivitiesModule } from './activities/activities.module';
+import { FormsModule } from './forms/forms.module';
+import { ApplicationsModule } from './applications/applications.module';
+import { RegistrationModule } from './registration/registration.module';
 
 @Module({
   imports: [
@@ -27,6 +34,7 @@ import { NavigationPermissionsInterceptor } from './common/interceptors/navigati
     SetupModule,
     AuditModule,
     RolesModule,
+    HalaqasModule,
     StaffModule,
     AuthModule,
     AuthorizationModule,
@@ -46,6 +54,12 @@ import { NavigationPermissionsInterceptor } from './common/interceptors/navigati
         from: `"No Reply" ${process.env.EMAIL_SENDER_ADDRESS}`,
       },
     }),
+    TermsModule,
+    ActivitiesModule,
+    ArchiveModule,
+    FormsModule,
+    ApplicationsModule,
+    RegistrationModule,
   ],
   controllers: [AppController],
   providers: [
@@ -54,7 +68,7 @@ import { NavigationPermissionsInterceptor } from './common/interceptors/navigati
     { provide: APP_GUARD, useClass: SessionAuthGuard },
     // Keep authorization after authentication while reusing the module provider.
     { provide: APP_GUARD, useExisting: PermissionGuard },
-    { provide: APP_INTERCEPTOR, useClass: NavigationPermissionsInterceptor }
+    { provide: APP_INTERCEPTOR, useClass: NavigationPermissionsInterceptor },
   ],
 })
-export class AppModule { }
+export class AppModule {}

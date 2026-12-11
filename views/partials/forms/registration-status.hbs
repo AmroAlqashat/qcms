@@ -1,0 +1,60 @@
+{{!-- The student registration link and its status (built-in form only).
+      It is opened and closed from the settings page. --}}
+<section aria-labelledby="registration-status-title" data-copy-group
+  class="border-b border-slate-100 bg-[#fbfdfc] p-5 sm:p-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 id="registration-status-title" class="text-base font-extrabold">رابط تسجيل الطلاب</h3>
+        {{#if registration.isOpen}}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-[#e3f2ef] px-2.5 py-0.5 text-xs font-bold text-[#195954]">
+            <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-[#2b827a]"></span>مفتوح
+          </span>
+        {{else if registration.stalled}}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff3dc] px-2.5 py-0.5 text-xs font-bold text-[#92600c]">
+            <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-[#d49a2a]"></span>متوقف
+          </span>
+        {{else}}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">
+            <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>مغلق
+          </span>
+        {{/if}}
+      </div>
+      <p id="registration-status-description" class="mt-1 text-sm leading-7 text-slate-600">
+        {{#if registration.isOpen}}
+          الرابط يستقبل طلبات تسجيل جديدة لكل الفصول.
+        {{else if registration.stalled}}
+          التسجيل مفعّل، لكن لا يوجد فصل دراسي نشط، فالرابط يعرض «التسجيل مغلق». أنشئ فصلًا لاستقبال الطلبات.
+        {{else if registration.cannotOpen}}
+          لا يمكن فتح التسجيل قبل إنشاء فصل دراسي نشط.
+        {{else}}
+          الرابط يعرض للزوار «التسجيل مغلق». افتحه عندما يكون النموذج جاهزًا.
+        {{/if}}
+      </p>
+    </div>
+
+    {{#if permissions.canEditSettings}}
+      <a href="/settings#settings-registration"
+        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
+        {{> ui/icon name="settings" class="h-4 w-4"}}تغيير الحالة من الإعدادات
+      </a>
+    {{/if}}
+  </div>
+
+  <div class="mt-4 flex flex-col gap-2 sm:flex-row">
+    <label for="registration-url" class="sr-only">رابط تسجيل الطلاب</label>
+    <input id="registration-url" type="text" readonly value="{{selected.registrationUrl}}" dir="ltr"
+      class="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-[#287a73]">
+    <div class="flex gap-2">
+      <button type="button" data-copy="registration-url" data-copy-message="نُسخ الرابط."
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#2b827a] px-4 text-sm font-bold text-white hover:bg-[#216c65] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73] sm:flex-none">
+        {{> ui/icon name="copy" class="h-4 w-4"}}نسخ الرابط
+      </button>
+      <a href="{{selected.registrationUrl}}" target="_blank" rel="noopener"
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-[#a8dfdc] bg-white px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-[#287a73] sm:flex-none">
+        {{> ui/icon name="eye" class="h-4 w-4"}}فتح الرابط<span class="sr-only"> في نافذة جديدة</span>
+      </a>
+    </div>
+  </div>
+  <p class="mt-2 min-h-5 text-xs text-[#287a73]" data-copy-feedback role="status"></p>
+</section>

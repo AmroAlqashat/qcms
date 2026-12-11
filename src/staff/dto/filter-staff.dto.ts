@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { StaffStatus } from '@prisma/client';
+import { StaffStatus } from '../../prisma/generated/client';
 import {
   IsBoolean,
   IsEnum,

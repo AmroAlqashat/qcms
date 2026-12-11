@@ -5,7 +5,7 @@ import {
   Prisma,
   ScopeType,
   StaffStatus,
-} from '@prisma/client';
+} from '../../prisma/generated/client';
 import { seedPermissions } from '../../../prisma/seed-permissions';
 import { seedSettings } from '../../../prisma/seed-settings';
 

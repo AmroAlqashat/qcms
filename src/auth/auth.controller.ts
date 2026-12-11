@@ -1,4 +1,4 @@
-import { OtpPurpose } from '@prisma/client';
+import { OtpPurpose } from '../prisma/generated/client';
 import { SetupService } from '../setup/setup.service';
 import { SignInErrorFilter } from './filters/sign-in-error.filter';
 import { OnboardingErrorFilter } from './filters/onboarding-error.filter';

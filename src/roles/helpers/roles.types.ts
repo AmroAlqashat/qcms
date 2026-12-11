@@ -1,4 +1,4 @@
-import type { ScopeType } from '@prisma/client';
+import type { ScopeType } from '../../prisma/generated/client';
 
 export type PermissionAction = {
   id: string;

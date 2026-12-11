@@ -1,0 +1,22 @@
+<li>
+  <a id="form-link-{{id}}" href="/forms/{{id}}"
+    hx-get="/forms/{{id}}" hx-target="#forms-workspace" hx-select="#forms-workspace"
+    hx-swap="outerHTML show:none" hx-push-url="true"
+    {{#if isSelected}}aria-current="page"{{/if}}
+    class="group flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#287a73] aria-[current=page]:bg-[#f0faf9] aria-[current=page]:font-bold aria-[current=page]:text-[#195954]">
+    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-aria-[current=page]:bg-white group-aria-[current=page]:text-[#287a73]">
+      {{#if builtIn}}{{> ui/icon name="lock" class="h-5 w-5"}}{{else}}{{> ui/icon name="document" class="h-5 w-5"}}{{/if}}
+    </span>
+    <span class="min-w-0 flex-1">
+      <span class="block truncate">{{name}}</span>
+      {{#if builtIn}}
+        <span class="mt-0.5 inline-flex items-center gap-1 text-xs font-normal {{#if @root.registration.isOpen}}text-[#287a73]{{else}}text-slate-500{{/if}}">
+          <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full {{#if @root.registration.isOpen}}bg-[#2b827a]{{else}}bg-slate-400{{/if}}"></span>
+          {{#if @root.registration.isOpen}}التسجيل مفتوح{{else}}التسجيل مغلق{{/if}}
+        </span>
+      {{else}}
+        <span class="block text-xs font-normal text-slate-500">{{#if activitiesCount}}مستخدم في {{activitiesCount}} نشاط{{else}}غير مرتبط بأي نشاط{{/if}}</span>
+      {{/if}}
+    </span>
+  </a>
+</li>

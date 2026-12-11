@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 // Using both to get the TransactionClient and to use the same connection pool the backend uses
-import type { Prisma } from '@prisma/client';
-import { AuditAction, AuditTarget } from '@prisma/client';
+import type { Prisma } from '../prisma/generated/client';
+import { AuditAction, AuditTarget } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 type AuditEventInput = {

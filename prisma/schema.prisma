@@ -1,11 +1,14 @@
+// Prisma 7 client, generated into src/ so Nest compiles it into dist/.
+// CommonJS to match the NestJS build. Not committed: run `npx prisma generate`.
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-3.0.x"]
+  provider     = "prisma-client"
+  output       = "../src/prisma/generated"
+  moduleFormat = "cjs"
 }
 
+// The database URL is set in prisma.config.ts (Prisma 7).
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model StaffMembers {
@@ -138,38 +141,68 @@ model AuditEvents {
   @@index([actorId])
 }
 
+enum TermType {
+  STANDARD
+  CONTINUOUS
+}
+
 model Terms {
   id                String              @id @default(uuid())
-  name              String
-  startDate         DateTime
-  endDate           DateTime
+  termId            String              @unique @db.VarChar(5)
+  type              TermType
+  startDate         DateTime?
+  endDate           DateTime?
   archivedAt        DateTime?
   halaqas           Halaqas[]
   termRegistrations TermRegistrations[]
 }
 
 model Halaqas {
+  archivedAt       DateTime?
   id               String                  @id @default(uuid())
   termId           String
   name             String
   meetingDays      Json
-  activities       Activities[]
   enrollments      Enrollments[]
   transfersFrom    HalaqaTransfers[]       @relation("TransferFrom")
   transfersTo      HalaqaTransfers[]       @relation("TransferTo")
   term             Terms                   @relation(fields: [termId], references: [id])
   staffAssignments StaffClassAssignments[]
+  halaqaActivities HalaqaActivities[]
 }
 
 model Activities {
   id               String                     @id @default(uuid())
+  formId           String
+  archivedAt       DateTime?
+  isFormEnabled    Boolean                    @default(false)
+  formClosesAt     DateTime?
   name             String
   level            ActivityLevel
-  halaqaId         String?
+  isCenterWide     Boolean
   date             DateTime
-  halaqa           Halaqas?                   @relation(fields: [halaqaId], references: [id])
+  location         String                     @db.VarChar(200)
+  form             Forms                      @relation(fields: [formId], references: [id])
   participants     ActivityParticipants[]
   staffAssignments StaffActivityAssignments[]
+  halaqaActivities HalaqaActivities[]
+}
+
+model HalaqaActivities {
+  activityId String
+  halaqaId   String
+  activity   Activities @relation(fields: [activityId], references: [id])
+  halaqa     Halaqas    @relation(fields: [halaqaId], references: [id])
+
+  @@unique([activityId, halaqaId])
+}
+
+model Forms {
+  id          String              @id @default(uuid())
+  name        String
+  form        Json
+  builtInType BuiltInFormPurpose? @unique
+  activities  Activities[]
 }
 
 model Enrollments {
@@ -194,14 +227,29 @@ model HalaqaTransfers {
   toHalaqa      Halaqas  @relation("TransferTo", fields: [toHalaqaId], references: [id])
 }
 
-model ActivityParticipants {
-  studentId  String
-  activityId String
-  attendedAt DateTime?
-  activity   Activities @relation(fields: [activityId], references: [id])
-  student    Students   @relation(fields: [studentId], references: [id])
+model Guests {
+  id              String                 @id @default(uuid())
+  fullName        String
+  guardianName    String
+  guardianPhone   String                 @db.VarChar(20)
+  activityEntries ActivityParticipants[]
+}
 
-  @@id([studentId, activityId])
+model ActivityParticipants {
+  id               String            @id @default(uuid())
+  attendanceStatus AttendanceStatus?
+  studentId        String?
+  guestId          String?
+  activityId       String
+  attendedAt       DateTime?
+  formAnswers      Json
+  activity         Activities        @relation(fields: [activityId], references: [id])
+  student          Students?         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  guest            Guests?           @relation(fields: [guestId], references: [id], onDelete: Restrict)
+
+  // The migration also requires exactly one person reference per participant.
+  @@unique([activityId, studentId])
+  @@unique([activityId, guestId])
 }
 
 model Students {
@@ -247,6 +295,7 @@ model TermRegistrations {
   decidedById     String?
   decidedAt       DateTime?
   rejectionReason String?
+  formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
   term            Terms              @relation(fields: [termId], references: [id])
 
@@ -264,7 +313,7 @@ model SpecialCaseNotes {
 
 model Settings {
   id      String   @id @default(uuid())
-  key     String
+  key     String   @unique()
   value   Json
   setById String
   setAt   DateTime @default(now())
@@ -316,6 +365,10 @@ model permission_resources {
   permissions Permissions[]
 }
 
+enum BuiltInFormPurpose {
+  STUDENT_REGISTRATION
+}
+
 enum OtpPurpose {
   ONBOARDING
   PASSWORD_CHANGE
@@ -347,6 +400,14 @@ enum RegistrationStatus {
 }
 
 enum AuditAction {
+  TERM_ARCHIVED
+  HALAQA_ARCHIVED
+  ACTIVITY_CREATED
+  ACTIVITY_UPDATED
+  ACTIVITY_ARCHIVED
+  ACTIVITY_REGISTRATION
+  ACTIVITY_ATTENDANCE
+  TERM_CREATED
   STAFF_ONBOARDING_COMPLETED
   STAFF_INVITED
   STAFF_ACTIVATED
@@ -360,12 +421,24 @@ enum AuditAction {
   ROLE_DELETED
   SYSTEM_SETUP_COMPLETED
   SUPERADMIN_RECOVERED
+  HALAQA_CREATED
+  HALAQA_EDITED
+  FORM_CREATED
+  FORM_UPDATED
+  FORM_DELETED
+  TERM_RESTORED
+  HALAQA_RESTORED
+  ACTIVITY_RESTORED
 }
 
 enum AuditTarget {
+  ACTIVITY
+  TERM
   STAFF
   STUDENT
   ROLE
+  HALAQA
+  FORM
 }
 
 enum JobTitle {
@@ -374,4 +447,9 @@ enum JobTitle {
   TEACHER
   FINANCE
   MISC
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
 }

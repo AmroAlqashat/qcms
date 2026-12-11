@@ -26,7 +26,7 @@ import {
   OtpPurpose,
   JobTitle,
   ScopeType,
-} from '@prisma/client';
+} from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateTempPassword } from './helpers/generate-temp-password.util';
@@ -34,6 +34,7 @@ import * as argon2 from 'argon2';
 import { FilteredStaffDto } from './dto/filter-staff.dto';
 import { EditStaffDto } from './dto/edit-staff.dto';
 import { RolesService } from '../roles/roles.service';
+import { activityView } from '../activities/helpers/activity-view';
 import { EditPermissionsDto } from './dto/edit-permissions.dto';
 import { ChangeMyPasswordDto } from './dto/change-my-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -55,7 +56,7 @@ export class StaffService {
     private readonly rolesService: RolesService,
     private readonly otpService: OtpService,
     private readonly authorizationService: AuthorizationService,
-  ) { }
+  ) {}
 
   async assertStaffManageable(
     staffId: string,
@@ -72,6 +73,10 @@ export class StaffService {
       );
   }
 
+  assertNotOwnPermissions(actorId: string, staffId: string): void {
+    if (actorId === staffId)
+      throw new ForbiddenException('لا يمكنك تعديل صلاحياتك بنفسك');
+  }
 
   private assertStaffScope(
     actorId: string,
@@ -124,8 +129,8 @@ export class StaffService {
     const staffAssignedRoles = staff.isSuperAdmin
       ? roles
       : roles.filter((role) =>
-        actorUsedRoles.some((assignment) => assignment.roleId === role.id),
-      );
+          actorUsedRoles.some((assignment) => assignment.roleId === role.id),
+        );
 
     return staffAssignedRoles.map((role) => ({
       ...role,
@@ -161,23 +166,23 @@ export class StaffService {
     const available = access.isSuperAdmin
       ? permissions
       : permissions
-        .filter((permission) =>
-          permission.directPermissionGrants.every((grant) =>
-            canAssignScope(
-              access.permissionScopes.get(permission.id),
-              grant.scopeType,
+          .filter((permission) =>
+            permission.directPermissionGrants.every((grant) =>
+              canAssignScope(
+                access.permissionScopes.get(permission.id),
+                grant.scopeType,
+              ),
             ),
-          ),
-        )
-        .map((permission) => ({
-          ...permission,
-          allowedScopes: permission.allowedScopes.filter((allowedScope) =>
-            canAssignScope(
-              access.permissionScopes.get(permission.id),
-              allowedScope,
+          )
+          .map((permission) => ({
+            ...permission,
+            allowedScopes: permission.allowedScopes.filter((allowedScope) =>
+              canAssignScope(
+                access.permissionScopes.get(permission.id),
+                allowedScope,
+              ),
             ),
-          ),
-        }));
+          }));
 
     return buildPermissionsData(available, (permission) =>
       permission.directPermissionGrants.map((grant) => grant.scopeType),
@@ -191,6 +196,7 @@ export class StaffService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+    this.assertNotOwnPermissions(actorId, staffId);
     // The form replaces only the assignments this editor can manage.
     // Empty selections preserve every assignment outside that authority.
     const { roleIds = [], permissions = [] } = editPermissionsDto;
@@ -608,11 +614,13 @@ export class StaffService {
       }),
     ]);
 
+    const halaqaOptions = classes.map((item) => ({
+      ...item,
+      selected: item.id === selectedHalaqaId,
+    }));
     return {
-      classes: classes.map((item) => ({
-        ...item,
-        selected: item.id === selectedHalaqaId,
-      })),
+      classes: halaqaOptions,
+      halaqa: halaqaOptions,
       templates: templates.map((item) => ({
         ...item,
         selected: item.id === selectedRoleId,
@@ -748,6 +756,218 @@ export class StaffService {
     };
   }
 
+  async getStaffHalaqaAssignmentOptions(staffId: string) {
+    const halaqas = await this.prisma.halaqas.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        term: { select: { termId: true } },
+        staffAssignments: {
+          where: { staffId, endedAt: null },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      orderBy: [{ term: { termId: 'desc' } }, { name: 'asc' }],
+    });
+
+    return halaqas.map(({ staffAssignments, ...halaqa }) => ({
+      ...halaqa,
+      assigned: staffAssignments.length > 0,
+    }));
+  }
+
+  async getStaffActivityAssignmentOptions(staffId: string) {
+    const activities = await this.prisma.activities.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        date: true,
+        level: true,
+        staffAssignments: {
+          where: { staffId, endedAt: null },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      orderBy: [{ date: 'desc' }, { name: 'asc' }],
+    });
+
+    return activities.map(({ staffAssignments, ...activity }) =>
+      activityView({ ...activity, assigned: staffAssignments.length > 0 }),
+    );
+  }
+
+  async updateStaffHalaqaAssignments(
+    staffId: string,
+    halaqaIds: string[],
+    actorId: string,
+    actorEndpointPermissionScope: ScopeType,
+  ) {
+    this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.assertStaffManageable(staffId, tx);
+        const staff = await tx.staffMembers.findUnique({
+          where: { id: staffId, isDeleted: false },
+          select: { status: true },
+        });
+        if (!staff || staff.status === StaffStatus.PENDING) {
+          throw new NotFoundException('الموظف غير موجود');
+        }
+
+        const uniqueHalaqaIds = [...new Set(halaqaIds)];
+        const activeHalaqas = await tx.halaqas.findMany({
+          where: {
+            id: { in: uniqueHalaqaIds },
+            archivedAt: null,
+          },
+          select: { id: true },
+        });
+        if (activeHalaqas.length !== uniqueHalaqaIds.length) {
+          throw new BadRequestException('اختر حلقات نشطة');
+        }
+
+        const activeAssignments = await tx.staffClassAssignments.findMany({
+          where: {
+            staffId,
+            endedAt: null,
+            halaqa: { archivedAt: null },
+          },
+        });
+        const assignedIds = new Set(
+          activeAssignments.map(({ halaqaId }) => halaqaId),
+        );
+        const desiredIds = new Set(uniqueHalaqaIds);
+        const toAdd = uniqueHalaqaIds.filter((id) => !assignedIds.has(id));
+        const toRemove = activeAssignments.filter(
+          ({ halaqaId }) => !desiredIds.has(halaqaId),
+        );
+
+        await this.validateStaffNotAloneInClassesAndActivities(
+          staffId,
+          toRemove,
+          [],
+          tx,
+        );
+
+        if (toRemove.length) {
+          await tx.staffClassAssignments.updateMany({
+            where: {
+              staffId,
+              halaqaId: { in: toRemove.map(({ halaqaId }) => halaqaId) },
+              endedAt: null,
+            },
+            data: { endedAt: new Date() },
+          });
+        }
+        if (toAdd.length) {
+          await tx.staffClassAssignments.createMany({
+            data: toAdd.map((halaqaId) => ({ staffId, halaqaId })),
+          });
+        }
+
+        if (toAdd.length || toRemove.length) {
+          await this.audit.record(tx, {
+            actorId,
+            targetType: AuditTarget.STAFF,
+            actionType: AuditAction.STAFF_UPDATED,
+            targetId: staffId,
+            isSuccess: true,
+          });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async updateStaffActivityAssignments(
+    staffId: string,
+    activityIds: string[],
+    actorId: string,
+    actorEndpointPermissionScope: ScopeType,
+  ) {
+    this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.assertStaffManageable(staffId, tx);
+        const staff = await tx.staffMembers.findUnique({
+          where: { id: staffId, isDeleted: false },
+          select: { status: true },
+        });
+        if (!staff || staff.status === StaffStatus.PENDING) {
+          throw new NotFoundException('الموظف غير موجود');
+        }
+
+        const uniqueActivityIds = [...new Set(activityIds)];
+        const activeActivities = await tx.activities.findMany({
+          where: {
+            id: { in: uniqueActivityIds },
+            archivedAt: null,
+          },
+          select: { id: true },
+        });
+        if (activeActivities.length !== uniqueActivityIds.length) {
+          throw new BadRequestException('اختر أنشطة نشطة');
+        }
+
+        const activeAssignments = await tx.staffActivityAssignments.findMany({
+          where: {
+            staffId,
+            endedAt: null,
+            activity: { archivedAt: null },
+          },
+        });
+        const assignedIds = new Set(
+          activeAssignments.map(({ activityId }) => activityId),
+        );
+        const desiredIds = new Set(uniqueActivityIds);
+        const toAdd = uniqueActivityIds.filter((id) => !assignedIds.has(id));
+        const toRemove = activeAssignments.filter(
+          ({ activityId }) => !desiredIds.has(activityId),
+        );
+
+        await this.validateStaffNotAloneInClassesAndActivities(
+          staffId,
+          [],
+          toRemove,
+          tx,
+        );
+
+        if (toRemove.length) {
+          await tx.staffActivityAssignments.updateMany({
+            where: {
+              staffId,
+              activityId: { in: toRemove.map(({ activityId }) => activityId) },
+              endedAt: null,
+            },
+            data: { endedAt: new Date() },
+          });
+        }
+        if (toAdd.length) {
+          await tx.staffActivityAssignments.createMany({
+            data: toAdd.map((activityId) => ({ staffId, activityId })),
+          });
+        }
+
+        if (toAdd.length || toRemove.length) {
+          await this.audit.record(tx, {
+            actorId,
+            targetType: AuditTarget.STAFF,
+            actionType: AuditAction.STAFF_UPDATED,
+            targetId: staffId,
+            isSuccess: true,
+          });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
   async showPendingStaff(actorEndpointPermissionScope: ScopeType) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
 
@@ -763,6 +983,13 @@ export class StaffService {
     });
 
     return staff;
+  }
+
+  // Same rows as showPendingStaff, for the count on the staff page tab.
+  countPendingStaff() {
+    return this.prisma.staffMembers.count({
+      where: { status: 'PENDING', mustChangePassword: true, isDeleted: false },
+    });
   }
 
   async deactivateStaff(

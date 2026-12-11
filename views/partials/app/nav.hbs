@@ -1,11 +1,30 @@
-<nav aria-label="القائمة الرئيسية" class="flex flex-1 flex-col gap-1 p-2 text-sm">
-  <a href="/dashboard"
-    class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[#b5cdca] hover:bg-white/10">
-    {{> ui/icon name="home"}}لوحة التحكم
+<nav aria-label="القائمة الرئيسية" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2 text-sm">
+  {{#if navigationPermissions.canViewTerms}}
+  <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">التعليم</p>
+  <a href="/terms" {{#if (eq activeNav "terms")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "terms")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="calendar"}}الفصول والحلقات
   </a>
+  {{/if}}
+  {{#if navigationPermissions.canViewActivities}}
+  {{#unless navigationPermissions.canViewTerms}}
+  <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">التعليم</p>
+  {{/unless}}
+  <a href="/activities" {{#if (eq activeNav "activities")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "activities")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="calendar"}}الأنشطة
+  </a>
+  {{/if}}
+  {{#if (or navigationPermissions.canViewStaff navigationPermissions.canViewStaffInvitations navigationPermissions.canViewRoles navigationPermissions.canViewForms navigationPermissions.canViewArchive navigationPermissions.canViewSettings)}}
   <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">الإدارة</p>
+  {{/if}}
   {{#if navigationPermissions.canViewStaff}}
   <a href="/staff" {{#if (eq activeNav "staff")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "staff")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="users"}}الموظفون
+  </a>
+  {{else if navigationPermissions.canViewStaffInvitations}}
+  <a href="/staff/invitations" {{#if (eq activeNav "staff")}}aria-current="page"{{/if}}
     class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "staff")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
     {{> ui/icon name="users"}}الموظفون
   </a>
@@ -16,35 +35,31 @@
     {{> ui/icon name="layers"}}قوالب الصلاحيات
   </a>
   {{/if}}
-  <a href="/audit"
-    class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[#b5cdca] hover:bg-white/10">
-    {{> ui/icon name="archive"}}سجل التدقيق
+  {{#if navigationPermissions.canViewForms}}
+  <a href="/forms" {{#if (eq activeNav "forms")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "forms")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="document"}}النماذج
   </a>
+  {{/if}}
+  {{#if navigationPermissions.canViewArchive}}
+  <a href="/archive" {{#if (eq activeNav "archive")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "archive")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="archive"}}الأرشيف
+  </a>
+  {{/if}}
   {{#if navigationPermissions.canViewSettings}}
   <a href="/settings" {{#if (eq activeNav "settings")}}aria-current="page"{{/if}}
     class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "settings")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
     {{> ui/icon name="settings"}}إعدادات المركز
   </a>
   {{/if}}
-  <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">حسابي</p>
-  <a href="/account/permissions"
-    class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[#b5cdca] hover:bg-white/10">
-    {{> ui/icon name="check-shield"}}صلاحياتي
-  </a>
   <div class="mt-auto border-t border-white/10 pt-3">
-    <a href="/notifications"
-      class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[#b5cdca] hover:bg-white/10">
-      {{> ui/icon name="bell"}}الإشعارات
-      {{#if notificationCount}}
-        <span class="mr-auto rounded-full bg-[#c58a28] px-2 text-xs text-white">{{notificationCount}}</span>
-      {{/if}}
-    </a>
     {{#if currentUser.id}}
-      <a href="/staff/{{currentUser.id}}"
+      <a href="/staff/{{currentUser.id}}" {{#if (eq activeNav "profile")}}aria-current="page"{{/if}}
         aria-label="الملف الشخصي: {{currentUser.fullName}}"
-        class="my-2 flex min-h-11 items-center gap-3 rounded-xl bg-white/10 px-3 py-3 text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+        class="my-2 flex min-h-11 items-center gap-3 rounded-xl px-3 py-3 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white {{#if (eq activeNav "profile")}}bg-[#2b827a] font-bold{{else}}bg-white/10 hover:bg-white/20{{/if}}">
         <span aria-hidden="true"
-          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2b827a] text-sm font-bold text-white">{{currentUser.initials}}</span>
+          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold {{#if (eq activeNav "profile")}}bg-white text-[#2b827a]{{else}}bg-[#2b827a] text-white{{/if}}">{{currentUser.initials}}</span>
         <span class="min-w-0">
           <span class="block truncate font-semibold" title="{{currentUser.fullName}}">{{currentUser.fullName}}</span>
           <span class="block text-xs text-[#b5cdca]">الملف الشخصي</span>

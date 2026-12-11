@@ -14,7 +14,6 @@
     const form = root.querySelector('form');
     const canSave = form.dataset.canSaveSettings === 'true';
     const currency = form.elements.currency;
-    const registration = form.elements.registrationOpen;
     const feedback = root.querySelector('[data-settings-feedback]');
     const save = form.querySelector('button[type="submit"]');
     const reset = form.querySelector('[type="reset"]');
@@ -57,9 +56,15 @@
       supported('currency', ['JOD', 'SAR', 'AED', 'USD', 'EUR']),
       (value) => `${value} — ${currencyNames?.of(value) || value}`,
     );
+    const registration = form.elements.namedItem('settings-registration-open');
+    const registrationTitle = root.querySelector('[data-registration-title]');
+    const savedRegistrationTitle = registrationTitle.textContent.trim();
+    // The hidden "false" before the switch is only for unchecked submits.
     const fields = [...form.elements].filter(
-      (field) => field.name && field.name !== '_csrf',
+      (field) => field.name && field.name !== '_csrf' && field.type !== 'hidden',
     );
+    const valueOf = (field) =>
+      field.type === 'checkbox' ? String(field.checked) : field.value;
     const saved = JSON.parse(root.dataset.settingsInitial || '{}');
     const initial = new Map(
       fields.map((field) => [
@@ -85,26 +90,12 @@
         money = '';
       }
       root.querySelector('[data-currency-preview]').textContent = money;
-      const changed = registration.value !== initial.get('registrationOpen');
-      const states = {
-        true: [
-          'التسجيل مفتوح',
-          'يمكن للزوار تقديم طلبات تسجيل جديدة عبر الرابط.',
-        ],
-        false: [
-          'التسجيل مغلق',
-          'لا يمكن للزوار تقديم طلبات تسجيل جديدة عبر الرابط.',
-        ],
-      };
-      const [title, description] = states[registration.value] || [
-        'اختر حالة رابط التسجيل',
-        'اختر فتح التسجيل أو إغلاقه لعرض أثر الإعداد.',
-      ];
-      root.querySelector('[data-registration-title]').textContent = changed
-        ? `${title} — تغيير غير محفوظ`
-        : title;
-      root.querySelector('[data-registration-description]').textContent =
-        changed ? `بعد الحفظ: ${description}` : description;
+      const changed = valueOf(registration) !== initial.get('registrationOpen');
+      registrationTitle.textContent = !changed
+        ? savedRegistrationTitle
+        : registration.checked
+          ? 'بعد الحفظ: التسجيل مفتوح'
+          : 'بعد الحفظ: التسجيل مغلق';
     };
     const update = () => {
       submitting = false;
@@ -113,7 +104,7 @@
       );
       dirty =
         canSave &&
-        fields.some((field) => field.value !== initial.get(field.name));
+        fields.some((field) => valueOf(field) !== initial.get(field.name));
       if (save) save.disabled = !dirty;
       if (reset) reset.disabled = !dirty;
       const dirtyMessage = root.querySelector('[data-settings-dirty]');
@@ -132,7 +123,9 @@
     form.addEventListener('reset', (event) => {
       event.preventDefault();
       fields.forEach((field) => {
-        field.value = initial.get(field.name);
+        if (field.type === 'checkbox')
+          field.checked = initial.get(field.name) === 'true';
+        else field.value = initial.get(field.name);
         field.removeAttribute('aria-invalid');
       });
       root

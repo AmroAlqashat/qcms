@@ -1,5 +1,10 @@
 import { jobTitleLabels } from '../common/job-title-labels-map';
-import { AuditAction, AuditTarget, Prisma, StaffStatus } from '@prisma/client';
+import {
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  StaffStatus,
+} from '../prisma/generated/client';
 import {
   ConflictException,
   Injectable,
@@ -57,6 +62,12 @@ export class AuthService {
       return `/staff/${staff.id}`;
     }
 
+    //inactive account
+    if (staff.status === StaffStatus.INACTIVE)
+      throw new UnauthorizedException(
+        'هذا الحساب موقوف. تواصل مع إدارة المركز.',
+      );
+
     // Onboarding
     if (staff.status === StaffStatus.PENDING && staff.mustChangePassword) {
       await regenerateSession(request);
@@ -67,7 +78,6 @@ export class AuthService {
         step: 'VERIFY_OTP',
         startedAt: Date.now(),
       };
-
       await saveSession(request);
       return '/auth/onboarding/verify-otp';
     }

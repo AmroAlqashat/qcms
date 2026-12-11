@@ -14,6 +14,7 @@ export class AccountSecurityErrorFilter implements ExceptionFilter {
   catch(exception: HttpException, host: ArgumentsHost) {
     const req = host.switchToHttp().getRequest<Request>();
     const res = host.switchToHttp().getResponse<Response>();
+    if (res.headersSent) return;
     const status = exception.getStatus();
     const payload = exception.getResponse();
     const data =

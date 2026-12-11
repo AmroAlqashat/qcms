@@ -1,4 +1,4 @@
-import type { StaffMembers } from '@prisma/client';
+import type { StaffMembers } from '../prisma/generated/client';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import {
   ConfirmEmailChangeDto,
@@ -41,13 +41,15 @@ import {
 } from './helpers/staff-profile-formatters';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { EditPermissionsDto } from './dto/edit-permissions.dto';
+import { UpdateStaffHalaqasDto } from './dto/update-staff-halaqas.dto';
 import { ChangeMyPasswordDto } from './dto/change-my-password.dto';
 import { ForgotPasswordEmailDto } from './dto/forgot-password-email.dto';
 import { Public } from '../auth/decorators/route-access.decorator';
-import { permission } from '../authorization/decorators/permissions-access.decorator';
+import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
-import { ScopeType } from '@prisma/client';
+import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { UpdateStaffActivitiesDto } from './dto/update-staff-activity.dto';
 
 @Controller('staff')
 export class StaffController {
@@ -57,7 +59,7 @@ export class StaffController {
   ) {}
 
   @Get()
-  @permission({
+  @Permission({
     permission_action: 'read',
     permission_resource: 'staff_members',
   })
@@ -80,30 +82,21 @@ export class StaffController {
           )
         : Promise.resolve({ classes: [], templates: [] }),
     ]);
+    const permissions = await this.staffHeaderPermissions(actor.id);
     return {
       staffList,
       filters: filterDto,
       filterOptions,
-      permissions: {
-        canInvite: await this.authorizationService.hasPermission(
-          actor.id,
-          'staff_members',
-          'create',
-          ScopeType.CENTER_WIDE,
-        ),
-        canViewInvitations: await this.authorizationService.hasPermission(
-          actor.id,
-          'staff_invitations',
-          'read',
-          ScopeType.CENTER_WIDE,
-        ),
-      },
+      permissions,
+      pendingCount: permissions.canViewInvitations
+        ? await this.staffService.countPendingStaff()
+        : 0,
       activeNav: 'staff',
     };
   }
 
   @Get('invitations')
-  @permission({
+  @Permission({
     permission_action: 'read',
     permission_resource: 'staff_invitations',
   })
@@ -127,28 +120,57 @@ export class StaffController {
         ...invite,
         canCancel,
       })),
+      permissions: await this.staffHeaderPermissions(user.id),
+      pendingCount: invitations.length,
       activeNav: 'staff',
     };
   }
+
+  // The staff page header (shared by both tabs) needs these to show the
+  // invite button and the invitations tab.
+  private async staffHeaderPermissions(actorId: string) {
+    const [canInvite, canViewInvitations] = await Promise.all([
+      this.authorizationService.hasPermission(
+        actorId,
+        'staff_members',
+        'create',
+        ScopeType.CENTER_WIDE,
+      ),
+      this.authorizationService.hasPermission(
+        actorId,
+        'staff_invitations',
+        'read',
+        ScopeType.CENTER_WIDE,
+      ),
+    ]);
+    return { canInvite, canViewInvitations };
+  }
   @Post('invitations/cancel/:id')
-  @permission({
+  @Permission({
     permission_action: 'delete',
     permission_resource: 'staff_invitations',
   })
   async cancelPendingInvitation(
     @Param('id') staffId: string,
     @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
+    @Res() response: Response,
   ) {
     await this.staffService.cancelPendingInvitation(
       staffId,
       actorEndpointPermissionScope,
     );
 
-    return { success: true };
+    // HTMX deletes the row (hx-swap="delete") and swaps this new count into
+    // the tab out of band (hx-swap-oob).
+    return response.render('partials/staff/pending-count', {
+      layout: false,
+      pendingCount: await this.staffService.countPendingStaff(),
+      oob: true,
+    });
   }
 
   @Get('edit/permissions/:id')
-  @permission({
+  @Permission({
     permission_action: 'read',
     permission_resource: 'direct_permission_grants',
   })
@@ -158,6 +180,7 @@ export class StaffController {
     @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
     @CurrentUser() user: { id: string },
   ) {
+    this.staffService.assertNotOwnPermissions(user.id, staffId);
     await this.staffService.assertStaffManageable(staffId);
     // GET: load the available choices and the staff member's active selections.
     // The partial uses selected/selectedScope to reopen the saved state.
@@ -188,7 +211,7 @@ export class StaffController {
   }
 
   @Post('edit/permissions/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'direct_permission_grants',
   })
@@ -225,7 +248,7 @@ export class StaffController {
   }
 
   @Get('edit/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -257,7 +280,7 @@ export class StaffController {
   }
 
   @Post('edit/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -293,7 +316,7 @@ export class StaffController {
   }
 
   @Get('invite')
-  @permission({
+  @Permission({
     permission_action: 'create',
     permission_resource: 'staff_members',
   })
@@ -305,7 +328,7 @@ export class StaffController {
     });
   }
   @Post('invite')
-  @permission({
+  @Permission({
     permission_action: 'create',
     permission_resource: 'staff_members',
   })
@@ -342,7 +365,7 @@ export class StaffController {
   }
 
   @Get('generate-new-password/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -373,7 +396,7 @@ export class StaffController {
   }
 
   @Post('generate-new-password/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -421,7 +444,8 @@ export class StaffController {
             ScopeType.CENTER_WIDE,
           )) &&
           !staff.isDeleted &&
-          !staff.isSuperAdmin,
+          !staff.isSuperAdmin &&
+          staff.id !== actor.id,
         canDelete:
           (await this.authorizationService.hasPermission(
             actor.id,
@@ -448,7 +472,7 @@ export class StaffController {
   }
 
   @Get('reset-my-password')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -470,7 +494,7 @@ export class StaffController {
   }
 
   @Get('change-email')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -493,7 +517,7 @@ export class StaffController {
   }
 
   @Post('change-email/send-otp')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -521,7 +545,7 @@ export class StaffController {
   }
 
   @Post('change-email/resend-otp')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -540,7 +564,7 @@ export class StaffController {
   }
 
   @Post('change-email')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -631,7 +655,7 @@ export class StaffController {
   }
 
   @Get(':id')
-  @permission({
+  @Permission({
     permission_action: 'read',
     permission_resource: 'staff_members',
   })
@@ -646,6 +670,29 @@ export class StaffController {
       id,
       actorEndpointPermissionScope,
     );
+    const canAssignHalaqas =
+      !staff.isSuperAdmin &&
+      (await this.authorizationService.hasPermission(
+        actor.id,
+        'staff_class_assignments',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ));
+    const halaqaAssignmentOptions = canAssignHalaqas
+      ? await this.staffService.getStaffHalaqaAssignmentOptions(id)
+      : [];
+
+    const canAssignActivities =
+      !staff.isSuperAdmin &&
+      (await this.authorizationService.hasPermission(
+        actor.id,
+        'staff_activity_assignments',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ));
+    const activityAssignmentOptions = canAssignActivities
+      ? await this.staffService.getStaffActivityAssignmentOptions(id)
+      : [];
 
     return {
       staff: {
@@ -673,7 +720,8 @@ export class StaffController {
             ScopeType.CENTER_WIDE,
           )) &&
           !staff.isDeleted &&
-          !staff.isSuperAdmin,
+          !staff.isSuperAdmin &&
+          staff.id !== actor.id,
         canDelete:
           (await this.authorizationService.hasPermission(
             actor.id,
@@ -683,14 +731,70 @@ export class StaffController {
           )) &&
           !staff.isDeleted &&
           !staff.isSuperAdmin,
+        canAssignHalaqas,
+        canAssignActivities,
       },
+      halaqaAssignmentOptions,
+      activityAssignmentOptions,
       effectivePermissionCount: staff.effectivePermissionCount,
-      activeNav: 'staff',
+      activeNav: id === actor.id ? 'profile' : 'staff',
     };
   }
 
+  @Post(':id/halaqas')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'staff_class_assignments',
+  })
+  async updateStaffHalaqaAssignments(
+    @Param('id') id: string,
+    @Body() dto: UpdateStaffHalaqasDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    await this.staffService.updateStaffHalaqaAssignments(
+      id,
+      dto.halaqaIds ?? [],
+      actor.id,
+      actorEndpointPermissionScope,
+    );
+    const location = `/staff/${id}`;
+    if (request.get('HX-Request') === 'true') {
+      return response.setHeader('HX-Redirect', location).status(204).end();
+    }
+    return response.redirect(303, location);
+  }
+
+  @Post(':id/activities')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'staff_activity_assignments',
+  })
+  async updateStaffActivityAssignments(
+    @Param('id') id: string,
+    @Body() dto: UpdateStaffActivitiesDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    await this.staffService.updateStaffActivityAssignments(
+      id,
+      dto.activityIds ?? [],
+      actor.id,
+      actorEndpointPermissionScope,
+    );
+    const location = `/staff/${id}`;
+    if (request.get('HX-Request') === 'true') {
+      return response.setHeader('HX-Redirect', location).status(204).end();
+    }
+    return response.redirect(303, location);
+  }
+
   @Get('deactivate/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -708,7 +812,7 @@ export class StaffController {
     };
   }
   @Post('deactivate/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -741,7 +845,7 @@ export class StaffController {
   }
 
   @Get('delete/:id')
-  @permission({
+  @Permission({
     permission_action: 'delete',
     permission_resource: 'staff_members',
   })
@@ -759,7 +863,7 @@ export class StaffController {
     };
   }
   @Post('delete/:id')
-  @permission({
+  @Permission({
     permission_action: 'delete',
     permission_resource: 'staff_members',
   })
@@ -793,7 +897,7 @@ export class StaffController {
   }
 
   @Get('activate/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -810,7 +914,7 @@ export class StaffController {
     };
   }
   @Post('activate/:id')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -844,7 +948,7 @@ export class StaffController {
   }
 
   @Post('reset-my-password/send-otp')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })
@@ -861,7 +965,7 @@ export class StaffController {
   }
 
   @Post('reset-my-password')
-  @permission({
+  @Permission({
     permission_action: 'update',
     permission_resource: 'staff_members',
   })

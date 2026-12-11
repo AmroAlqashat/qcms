@@ -12,7 +12,7 @@ import type { Request, Response } from 'express';
 import { wantsHtml } from '../../common/wants-html';
 import { RolesService } from '../roles.service';
 import type { PermissionGroup } from '../helpers/roles.types';
-import type { ScopeType } from '@prisma/client';
+import type { ScopeType } from '../../prisma/generated/client';
 
 type ActorEndpointPermissionScopedRequest = Request & {
   actorEndpointPermissionScope?: ScopeType;
