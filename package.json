@@ -18,13 +18,13 @@
     "css:build": "tailwindcss -i ./assets/styles/tailwind.css -o ./public/css/source.css --minify",
     "css:formio": "node scripts/build-formio-css.mjs",
     "css:formio:dev": "node scripts/build-formio-css.mjs --watch",
-    "superadmin:recover": "ts-node --files scripts/recover-superadmin.ts",
+    "superadmin:recover": "node dist/scripts/recover-superadmin.js",
     "seed:permissions": "tsx prisma/seed-permissions.ts",
     "seed": "npm run seed:permissions && npm run seed:forms",
     "seed:forms": "tsx prisma/seed-forms.ts",
     "seed:settings": "tsx prisma/seed-settings.ts",
     "seed:demo": "tsx prisma/seed-demo.ts",
-    "setup:token": "ts-node --files scripts/setup-token.ts"
+    "setup:token": "node dist/scripts/setup-token.js"
   },
   "dependencies": {
     "@formio/core": "2.9.2",
