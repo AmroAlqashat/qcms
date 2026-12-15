@@ -44,9 +44,34 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
           components: [
             textField('studentFullName', 'اسم الطالب الرباعي'),
             {
+              type: 'select',
+              key: 'nationality',
+              label: 'جنسية الطالب',
+              input: true,
+              data: {
+                values: [
+                  { label: 'أردنية', value: 'jordan' },
+                  { label: 'جنسية أخرى', value: 'other' },
+                ],
+              },
+              validate: { required: true },
+              defaultValue: 'jordan',
+            },
+            {
               ...textField('nationalId', 'الرقم الوطني للطالب'),
               validate: { required: true, pattern: `^[${DIGITS}]{1,20}$` },
               errors: { pattern: 'أدخل الرقم الوطني بالأرقام فقط' },
+              conditional: { show: true, when: 'nationality', eq: 'jordan' },
+            },
+            {
+              ...textField('passportNumber', 'رقم جواز السفر'),
+              validate: { required: true, maxLength: 50 },
+              conditional: { show: true, when: 'nationality', eq: 'other' },
+            },
+            {
+              ...textField('foreignNationality', 'اسم الجنسية'),
+              validate: { required: true, maxLength: 100 },
+              conditional: { show: true, when: 'nationality', eq: 'other' },
             },
             {
               type: 'datetime',
@@ -73,6 +98,7 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
       ],
       digitKeys: [
         'nationalId',
+        'passportNumber',
         'guardianPrimaryPhone',
         'guardianSecondaryPhone',
       ],
@@ -117,8 +143,33 @@ export const ACTIVITY_FIXED_FIELDS: FormComponent[] = [
     input: false,
     components: [
       {
+        type: 'select',
+        key: 'nationality',
+        label: 'جنسية الطالب',
+        input: true,
+        data: {
+          values: [
+            { label: 'أردنية', value: 'jordan' },
+            { label: 'جنسية أخرى', value: 'other' },
+          ],
+        },
+        validate: { required: true },
+        defaultValue: 'jordan',
+      },
+      {
         ...textField('nationalId', 'الرقم الوطني للطالب'),
         validate: { required: true, maxLength: 20 },
+        conditional: { show: true, when: 'nationality', eq: 'jordan' },
+      },
+      {
+        ...textField('passportNumber', 'رقم جواز السفر'),
+        validate: { required: true, maxLength: 50 },
+        conditional: { show: true, when: 'nationality', eq: 'other' },
+      },
+      {
+        ...textField('foreignNationality', 'اسم الجنسية'),
+        validate: { required: true, maxLength: 100 },
+        conditional: { show: true, when: 'nationality', eq: 'other' },
       },
       {
         type: 'datetime',

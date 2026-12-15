@@ -783,12 +783,33 @@ async function main() {
   const students: Record<string, string> = {};
   for (const row of studentRows) {
     const data = { fullName: row.fullName, dateOfBirth: birthDate(row.dob) };
-    const student = await prisma.students.upsert({
-      where: { nationalId: row.nationalId },
-      update: data,
-      create: { nationalId: row.nationalId, ...data },
+    const existing = await prisma.students.findFirst({
+      where: {
+        studentNat: {
+          nationality: 'jordan',
+          nationalId: row.nationalId,
+        },
+      },
       select: { id: true },
     });
+    const student = existing
+      ? await prisma.students.update({
+          where: { id: existing.id },
+          data,
+          select: { id: true },
+        })
+      : await prisma.students.create({
+          data: {
+            ...data,
+            studentNat: {
+              create: {
+                nationality: 'jordan',
+                nationalId: row.nationalId,
+              },
+            },
+          },
+          select: { id: true },
+        });
     students[row.key] = student.id;
   }
 

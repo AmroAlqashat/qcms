@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsISO8601, Matches } from 'class-validator';
+import { IsISO8601, IsString, Matches, ValidateIf } from 'class-validator';
 import { FormAnswers } from '../../forms/dto/form-answers.decorator';
 import { toLatinDigits } from '../../common/latin-digits';
 
@@ -10,12 +10,26 @@ function latinDigits({ value }: { value: unknown }) {
     : value;
 }
 
-// A public applicant: an existing student, identified by national ID and
+function normalizeNationality({ value }: { value: unknown }): unknown {
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}
+
+// A public applicant: an existing student, identified by national identity,
 // date of birth, plus the answers to the activity's form.
 export class ApplyActivityDto {
+  @Transform(normalizeNationality)
+  @IsString()
+  nationality!: string;
+
+  @ValidateIf((dto: ApplyActivityDto) => dto.nationality === 'jordan')
   @Transform(latinDigits)
   @Matches(/^\d{1,20}$/, { message: 'أدخل الرقم الوطني بالأرقام فقط' })
-  nationalId!: string;
+  nationalId?: string;
+
+  @ValidateIf((dto: ApplyActivityDto) => dto.nationality !== 'jordan')
+  @Transform(latinDigits)
+  @Matches(/^\S{1,50}$/, { message: 'أدخل رقم جواز السفر' })
+  passportNumber?: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'أدخل تاريخ الميلاد' })
   @IsISO8601({ strict: true }, { message: 'تاريخ الميلاد غير صالح' })

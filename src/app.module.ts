@@ -24,6 +24,7 @@ import { ActivitiesModule } from './activities/activities.module';
 import { FormsModule } from './forms/forms.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { RegistrationModule } from './registration/registration.module';
+import { StudentsModule } from './students/students.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { RegistrationModule } from './registration/registration.module';
     FormsModule,
     ApplicationsModule,
     RegistrationModule,
+    StudentsModule,
   ],
   controllers: [AppController],
   providers: [

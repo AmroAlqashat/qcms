@@ -256,14 +256,23 @@ model Students {
   id                String                 @id @default(uuid())
   fullName          String
   dateOfBirth       DateTime
-  nationalId        String                 @unique
+  studentNatId      String                 @unique
   createdAt         DateTime               @default(now())
+  studentNat        StudentNatIds          @relation(fields: [studentNatId], references: [id], onDelete: Restrict)
   activityEntries   ActivityParticipants[]
   enrollments       Enrollments[]
   guardianLinks     GuardianStudentLinks[]
   transfers         HalaqaTransfers[]
   specialCaseNotes  SpecialCaseNotes[]
   termRegistrations TermRegistrations[]
+}
+
+model StudentNatIds {
+  id                String                 @id @default(uuid())
+  nationalId        String?
+  nationality       String                 @default("jordan")
+  passportNumber    String?
+  student           Students?
 }
 
 model Guardians {

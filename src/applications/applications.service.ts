@@ -80,9 +80,18 @@ export class ApplicationsService {
           // Birth dates are stored at UTC midnight, so the UTC date is the day.
           // A halaqa activity accepts only that halaqa's current students;
           // staff can still register others manually.
-          const student = await tx.students.findUnique({
+          const student = await tx.students.findFirst({
             where: {
-              nationalId: dto.nationalId,
+              studentNat:
+                dto.nationality === 'jordan'
+                  ? {
+                      nationality: 'jordan',
+                      nationalId: dto.nationalId,
+                    }
+                  : {
+                      nationality: { not: 'jordan' },
+                      passportNumber: dto.passportNumber,
+                    },
               dateOfBirth: new Date(`${dto.dateOfBirth}T00:00:00.000Z`),
               ...(!activity.isCenterWide && activity.halaqaActivities.length
                 ? {
