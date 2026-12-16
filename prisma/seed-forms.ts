@@ -8,7 +8,7 @@ import { BUILT_IN_FORMS } from '../src/common/built-in-forms';
 
 const starterForm = {
   id: 'a1387869-0b48-4db5-be4c-68c18ace06e8',
-  name: 'تسجيل طالب في نشاط',
+  name: 'تسجيل طالب جديد',
   form: {
     display: 'form',
     components: [
