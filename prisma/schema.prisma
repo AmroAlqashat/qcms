@@ -298,7 +298,7 @@ model GuardianStudentLinks {
 model TermRegistrations {
   id              String             @id @default(uuid())
   studentId       String
-  termId          String
+  termId          String?
   status          RegistrationStatus @default(PENDING)
   submittedAt     DateTime           @default(now())
   decidedById     String?
@@ -306,7 +306,7 @@ model TermRegistrations {
   rejectionReason String?
   formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
-  term            Terms              @relation(fields: [termId], references: [id])
+  term            Terms?              @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
 }
