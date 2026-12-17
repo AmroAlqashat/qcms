@@ -288,7 +288,6 @@ model GuardianStudentLinks {
   id          String    @id @default(uuid())
   guardianId  String
   studentId   String
-  createdById String
   removedAt   DateTime?
   removedById String?
   guardian    Guardians @relation(fields: [guardianId], references: [id])

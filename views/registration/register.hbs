@@ -20,7 +20,7 @@
   <hr class="my-6 border-slate-100">
 
   {{#if isOpen}}
-    <form data-register-page data-action="/register" data-csrf="{{@root.csrfToken}}" novalidate>
+    <form data-register-page data-action="/students/registration" data-csrf="{{@root.csrfToken}}" novalidate>
       <div data-register-error-box tabindex="-1" class="mb-5" hidden>
         <div role="alert" class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-7 text-red-700">
           {{> ui/icon name="info" class="mt-1 h-4 w-4 shrink-0"}}
@@ -48,7 +48,7 @@
       </span>
       <h2 class="text-lg font-extrabold text-[#195954]">تم استلام طلب التسجيل</h2>
       <p class="mt-2 text-sm leading-7 text-[#195954]">ستراجع إدارة المركز الطلب وتتواصل معكم على رقم الهاتف المسجّل.</p>
-      <a href="/register"
+      <a href="/students/registration"
         class="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#a8dfdc] bg-white px-5 text-sm font-bold text-[#287a73] hover:bg-white/70">
         {{> ui/icon name="plus" class="h-4 w-4"}}تسجيل طالب آخر
       </a>
