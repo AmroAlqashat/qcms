@@ -1,11 +1,7 @@
-import { Controller, Get, Post } from '@nestjs/common';
-import { Permission } from '../authorization/decorators/permissions-access.decorator';
+import { Controller, Post } from '@nestjs/common';
 
 @Controller('students')
 export class StudentsController {
-
-    @Post("register")
-    async registerStudent() {
-
-    }
+  @Post('register')
+  async registerStudent() {}
 }

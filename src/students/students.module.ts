@@ -8,6 +8,6 @@ import { AuditModule } from '../audit/audit.module';
 @Module({
   imports: [PrismaModule, AuthorizationModule, AuditModule],
   controllers: [StudentsController],
-  providers: [StudentsService]
+  providers: [StudentsService],
 })
 export class StudentsModule {}
