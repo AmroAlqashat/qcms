@@ -256,14 +256,23 @@ model Students {
   id                String                 @id @default(uuid())
   fullName          String
   dateOfBirth       DateTime
-  nationalId        String                 @unique
+  studentNatId      String                 @unique
   createdAt         DateTime               @default(now())
+  studentNat        StudentNatIds          @relation(fields: [studentNatId], references: [id], onDelete: Restrict)
   activityEntries   ActivityParticipants[]
   enrollments       Enrollments[]
   guardianLinks     GuardianStudentLinks[]
   transfers         HalaqaTransfers[]
   specialCaseNotes  SpecialCaseNotes[]
   termRegistrations TermRegistrations[]
+}
+
+model StudentNatIds {
+  id                String                 @id @default(uuid())
+  nationalId        String?
+  nationality       String                 @default("jordan")
+  passportNumber    String?
+  student           Students?
 }
 
 model Guardians {
@@ -289,7 +298,7 @@ model GuardianStudentLinks {
 model TermRegistrations {
   id              String             @id @default(uuid())
   studentId       String
-  termId          String
+  termId          String?
   status          RegistrationStatus @default(PENDING)
   submittedAt     DateTime           @default(now())
   decidedById     String?
@@ -297,7 +306,7 @@ model TermRegistrations {
   rejectionReason String?
   formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
-  term            Terms              @relation(fields: [termId], references: [id])
+  term            Terms?              @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
 }

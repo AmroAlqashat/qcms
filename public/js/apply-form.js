@@ -9,7 +9,10 @@
 //   4. 201 -> success message; 422 -> errors under the fields; 409 -> box
 (() => {
   const FIELD_IDS = {
+    nationality: 'apply-nationality',
     nationalId: 'apply-national-id',
+    passportNumber: 'apply-passport-number',
+    foreignNationality: 'apply-foreign-nationality',
     dateOfBirth: 'apply-date-of-birth',
   };
 
@@ -85,6 +88,25 @@
       Object.keys(FIELD_IDS).forEach((name) => setFieldError(name));
     }
 
+    function syncIdentityFields() {
+      const nationality = document.getElementById(FIELD_IDS.nationality);
+      const isJordanian = nationality.value === 'jordan';
+      const jordan = page.querySelector('[data-jordan-identity]');
+      const foreign = page.querySelector('[data-foreign-identity]');
+      const nationalId = document.getElementById(FIELD_IDS.nationalId);
+      const passport = document.getElementById(FIELD_IDS.passportNumber);
+      const foreignNationality = document.getElementById(FIELD_IDS.foreignNationality);
+
+      jordan.hidden = !isJordanian;
+      foreign.hidden = isJordanian;
+      nationalId.required = isJordanian;
+      passport.required = !isJordanian;
+      foreignNationality.required = !isJordanian;
+    }
+
+    document.getElementById(FIELD_IDS.nationality).addEventListener('change', syncIdentityFields);
+    syncIdentityFields();
+
     function setBusy(busy) {
       submitButton.disabled = busy;
       submitLabel.textContent = busy ? 'جارٍ الإرسال…' : 'إرسال التسجيل';
@@ -115,9 +137,17 @@
       }
 
       // 3. Send both parts together.
-      const values = Object.fromEntries(
-        Object.entries(FIELD_IDS).map(([name, id]) => [name, document.getElementById(id).value]),
-      );
+      const nationalitySelect = document.getElementById(FIELD_IDS.nationality);
+      const isJordanian = nationalitySelect.value === 'jordan';
+      const values = {
+        nationality: isJordanian
+          ? 'jordan'
+          : document.getElementById(FIELD_IDS.foreignNationality).value.trim(),
+        ...(isJordanian
+          ? { nationalId: document.getElementById(FIELD_IDS.nationalId).value }
+          : { passportNumber: document.getElementById(FIELD_IDS.passportNumber).value }),
+        dateOfBirth: document.getElementById(FIELD_IDS.dateOfBirth).value,
+      };
       try {
         const response = await fetch(page.dataset.action, {
           method: 'POST',

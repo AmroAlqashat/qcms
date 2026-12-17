@@ -20,11 +20,42 @@ const starterForm = {
         validate: { required: true },
       },
       {
+        type: 'select',
+        key: 'nationality',
+        label: 'جنسية الطالب',
+        input: true,
+        data: {
+          values: [
+            { label: 'أردنية', value: 'jordan' },
+            { label: 'جنسية أخرى', value: 'other' },
+          ],
+        },
+        validate: { required: true },
+        defaultValue: 'jordan',
+      },
+      {
         type: 'textfield',
         key: 'nationalId',
         label: 'الرقم الوطني للطالب',
         input: true,
         validate: { required: true },
+        conditional: { show: true, when: 'nationality', eq: 'jordan' },
+      },
+      {
+        type: 'textfield',
+        key: 'passportNumber',
+        label: 'رقم جواز السفر',
+        input: true,
+        validate: { required: true },
+        conditional: { show: true, when: 'nationality', eq: 'other' },
+      },
+      {
+        type: 'textfield',
+        key: 'foreignNationality',
+        label: 'اسم الجنسية',
+        input: true,
+        validate: { required: true },
+        conditional: { show: true, when: 'nationality', eq: 'other' },
       },
       {
         type: 'datetime',
