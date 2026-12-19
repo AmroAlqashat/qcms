@@ -15,12 +15,11 @@ import { RegisterStudentDto } from './dto/register-student.dto';
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
 @Injectable()
-export class StudentsService {
+export class StudentsService {}
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
-
   // Open only while the switch is on, a term is active and the form exists.
   private async getOpenForm() {
     const [status, form] = await Promise.all([
@@ -204,4 +203,3 @@ export class StudentsService {
         throw new InternalServerErrorException('تعذر إتمام طلب التسجيل');
       }
     }
-}

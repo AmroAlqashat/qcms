@@ -2,12 +2,11 @@ import { Body, Controller, Get, HttpCode, Post, Render } from '@nestjs/common';
 import { StudentsService } from './students.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { RegisterStudentDto } from './dto/register-student.dto';
-import { Permission } from '../authorization/decorators/permissions-access.decorator';
 
 @Controller('students')
 export class StudentController {
   constructor(private readonly studentsService: StudentsService) {}
-
+  async registerStudent() {}
   // Public: one link for every term; the switch on the forms page opens it.
   @Get('registration')
   @Public()
@@ -16,7 +15,6 @@ export class StudentController {
     const page = await this.studentsService.getRegistrationPage();
     return { ...page, title: 'تسجيل طالب جديد', layout: 'public' };
   }
-
   // Sent as JSON by register-form.js; errors come back as JSON too (422/409).
   @Post('registration')
   @Public()
