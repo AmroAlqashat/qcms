@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import { splitAnswers, withFixedFields } from '../common/built-in-forms';
+import { NATIONALITY_VALUES } from '../common/countries';
 import { RegisterStudentDto } from './dto/register-student.dto';
 
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
@@ -100,6 +101,13 @@ export class StudentsService {
         passportNumber: string | null;
       };
 
+      if (
+        typeof fixedValues.nationality !== 'string' ||
+        !NATIONALITY_VALUES.some((value) => value === fixedValues.nationality)
+      ) {
+        throw new UnprocessableEntityException('الجنسية غير صالحة');
+      }
+
       if (fixedValues.nationality === 'jordan') {
         if (typeof fixedValues.nationalId !== 'string' || !fixedValues.nationalId) {
           throw new UnprocessableEntityException('الرقم الوطني مطلوب');
@@ -116,14 +124,8 @@ export class StudentsService {
         ) {
           throw new UnprocessableEntityException('رقم جواز السفر مطلوب');
         }
-        if (
-          typeof fixedValues.foreignNationality !== 'string' ||
-          !fixedValues.foreignNationality
-        ) {
-          throw new UnprocessableEntityException('الجنسية المطلوبة');
-        }
         identity = {
-          nationality: fixedValues.foreignNationality,
+          nationality: fixedValues.nationality,
           passportNumber: fixedValues.passportNumber,
           nationalId: null,
         };

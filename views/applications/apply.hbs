@@ -40,8 +40,9 @@
         <div>
           <label for="apply-nationality" class="mb-2 block text-sm font-bold text-slate-700">الجنسية</label>
           <select id="apply-nationality" name="nationality" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm">
-            <option value="jordan">أردنية</option>
-            <option value="other">جنسية أخرى</option>
+            {{#each countries}}
+              <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
           </select>
         </div>
         <div data-jordan-identity>
@@ -49,7 +50,6 @@
         </div>
         <div data-foreign-identity hidden>
           {{> ui/field id="apply-passport-number" name="passportNumber" label="رقم جواز السفر" required=false maxlength="50" autocomplete="off" dir="ltr"}}
-          {{> ui/field id="apply-foreign-nationality" name="foreignNationality" label="اسم الجنسية" required=false maxlength="100" autocomplete="off"}}
         </div>
         {{> ui/field id="apply-date-of-birth" name="dateOfBirth" label="تاريخ ميلاد الطالب" type="date" required=true dir="ltr"}}
       </fieldset>

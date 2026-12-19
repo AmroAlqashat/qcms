@@ -5,14 +5,13 @@
 //   1. the browser checks the student fields (required, maxlength)
 //   2. Form.io checks its own fields (form.submit() rejects if invalid;
 //      nosubmit = true stops it from sending anything itself)
-//   3. POST { _csrf, nationalId, dateOfBirth, formAnswers }
+//   3. POST { _csrf, nationality, nationalId|passportNumber, dateOfBirth, formAnswers }
 //   4. 201 -> success message; 422 -> errors under the fields; 409 -> box
 (() => {
   const FIELD_IDS = {
     nationality: 'apply-nationality',
     nationalId: 'apply-national-id',
     passportNumber: 'apply-passport-number',
-    foreignNationality: 'apply-foreign-nationality',
     dateOfBirth: 'apply-date-of-birth',
   };
 
@@ -95,13 +94,11 @@
       const foreign = page.querySelector('[data-foreign-identity]');
       const nationalId = document.getElementById(FIELD_IDS.nationalId);
       const passport = document.getElementById(FIELD_IDS.passportNumber);
-      const foreignNationality = document.getElementById(FIELD_IDS.foreignNationality);
 
       jordan.hidden = !isJordanian;
       foreign.hidden = isJordanian;
       nationalId.required = isJordanian;
       passport.required = !isJordanian;
-      foreignNationality.required = !isJordanian;
     }
 
     document.getElementById(FIELD_IDS.nationality).addEventListener('change', syncIdentityFields);
@@ -140,9 +137,7 @@
       const nationalitySelect = document.getElementById(FIELD_IDS.nationality);
       const isJordanian = nationalitySelect.value === 'jordan';
       const values = {
-        nationality: isJordanian
-          ? 'jordan'
-          : document.getElementById(FIELD_IDS.foreignNationality).value.trim(),
+        nationality: nationalitySelect.value,
         ...(isJordanian
           ? { nationalId: document.getElementById(FIELD_IDS.nationalId).value }
           : { passportNumber: document.getElementById(FIELD_IDS.passportNumber).value }),

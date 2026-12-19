@@ -11,6 +11,7 @@ import {
 import { ApplicationsService } from './applications.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { ApplyActivityDto } from './dto/apply-activity.dto';
+import { COUNTRIES } from '../common/countries';
 
 @Controller('applications')
 export class ApplicationsController {
@@ -36,6 +37,10 @@ export class ApplicationsController {
         }).format(activity.date),
       },
       activityId,
+      countries: COUNTRIES.map((country) => ({
+        ...country,
+        selected: country.value === 'jordan',
+      })),
       form,
       isFormOpen,
       title: `التسجيل في ${activity.name}`,

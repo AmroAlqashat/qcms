@@ -1,5 +1,6 @@
 import { BuiltInFormPurpose } from '../prisma/generated/client';
 import { toLatinDigits } from './latin-digits';
+import { COUNTRIES } from './countries';
 
 type FormComponent = Record<string, unknown> & { key: string };
 
@@ -29,6 +30,16 @@ const phoneField = (key: string, label: string, required = true) => ({
   errors: { pattern: 'أدخل رقم هاتف صحيحًا بالأرقام فقط' },
 });
 
+const nationalityField = () => ({
+  type: 'select',
+  key: 'nationality',
+  label: 'جنسية الطالب',
+  input: true,
+  data: { values: COUNTRIES },
+  validate: { required: true },
+  defaultValue: 'jordan',
+});
+
 // Fixed fields live in code, not in the database: the admin only builds the
 // extra fields, which are saved in Forms.form and shown after these.
 export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
@@ -43,20 +54,7 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
           input: false,
           components: [
             textField('studentFullName', 'اسم الطالب الرباعي'),
-            {
-              type: 'select',
-              key: 'nationality',
-              label: 'جنسية الطالب',
-              input: true,
-              data: {
-                values: [
-                  { label: 'أردنية', value: 'jordan' },
-                  { label: 'جنسية أخرى', value: 'other' },
-                ],
-              },
-              validate: { required: true },
-              defaultValue: 'jordan',
-            },
+            nationalityField(),
             {
               ...textField('nationalId', 'الرقم الوطني للطالب'),
               validate: { required: true, pattern: `^[${DIGITS}]{1,20}$` },
@@ -66,12 +64,7 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
             {
               ...textField('passportNumber', 'رقم جواز السفر'),
               validate: { required: true, maxLength: 50 },
-              conditional: { show: true, when: 'nationality', eq: 'other' },
-            },
-            {
-              ...textField('foreignNationality', 'اسم الجنسية'),
-              validate: { required: true, maxLength: 100 },
-              conditional: { show: true, when: 'nationality', eq: 'other' },
+              customConditional: "show = data.nationality !== 'jordan';",
             },
             {
               type: 'datetime',
@@ -142,20 +135,7 @@ export const ACTIVITY_FIXED_FIELDS: FormComponent[] = [
     legend: 'بيانات الطالب',
     input: false,
     components: [
-      {
-        type: 'select',
-        key: 'nationality',
-        label: 'جنسية الطالب',
-        input: true,
-        data: {
-          values: [
-            { label: 'أردنية', value: 'jordan' },
-            { label: 'جنسية أخرى', value: 'other' },
-          ],
-        },
-        validate: { required: true },
-        defaultValue: 'jordan',
-      },
+      nationalityField(),
       {
         ...textField('nationalId', 'الرقم الوطني للطالب'),
         validate: { required: true, maxLength: 20 },
@@ -164,12 +144,7 @@ export const ACTIVITY_FIXED_FIELDS: FormComponent[] = [
       {
         ...textField('passportNumber', 'رقم جواز السفر'),
         validate: { required: true, maxLength: 50 },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
-      },
-      {
-        ...textField('foreignNationality', 'اسم الجنسية'),
-        validate: { required: true, maxLength: 100 },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
+        customConditional: "show = data.nationality !== 'jordan';",
       },
       {
         type: 'datetime',

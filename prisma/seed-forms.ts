@@ -5,6 +5,7 @@ import {
 } from '../src/prisma/generated/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
 import { BUILT_IN_FORMS } from '../src/common/built-in-forms';
+import { COUNTRIES } from '../src/common/countries';
 
 const starterForm = {
   id: 'a1387869-0b48-4db5-be4c-68c18ace06e8',
@@ -24,12 +25,7 @@ const starterForm = {
         key: 'nationality',
         label: 'جنسية الطالب',
         input: true,
-        data: {
-          values: [
-            { label: 'أردنية', value: 'jordan' },
-            { label: 'جنسية أخرى', value: 'other' },
-          ],
-        },
+        data: { values: COUNTRIES },
         validate: { required: true },
         defaultValue: 'jordan',
       },
@@ -47,15 +43,7 @@ const starterForm = {
         label: 'رقم جواز السفر',
         input: true,
         validate: { required: true },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
-      },
-      {
-        type: 'textfield',
-        key: 'foreignNationality',
-        label: 'اسم الجنسية',
-        input: true,
-        validate: { required: true },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
+        customConditional: "show = data.nationality !== 'jordan';",
       },
       {
         type: 'datetime',
