@@ -26,6 +26,7 @@ import { seedPermissions } from './seed-permissions';
 import {
   BUILT_IN_FORMS,
   fixedKeyClash,
+  STUDENT_REGISTRATION_OPTIONAL_FIELDS,
   withFixedFields,
 } from '../src/common/built-in-forms';
 
@@ -263,6 +264,7 @@ const visitForm = {
 const registrationExtras = {
   display: 'form',
   components: [
+    ...STUDENT_REGISTRATION_OPTIONAL_FIELDS,
     {
       type: 'select',
       key: 'memorizedParts',
@@ -944,23 +946,18 @@ async function main() {
   // ---------- special case notes ----------
   const notes = [
     {
-      id: id('05c1', 1),
       studentId: students.ahmad,
       note: 'يعاني من حساسية من المكسرات.',
-      authorId: adminId,
     },
     {
-      id: id('05c1', 2),
       studentId: students.yousef,
       note: 'انتقل إلى مدينة أخرى، تواصل مع ولي الأمر قبل إعادة التسجيل.',
-      authorId: staff.teacher1,
     },
   ];
   for (const row of notes)
-    await prisma.specialCaseNotes.upsert({
-      where: { id: row.id },
-      update: row,
-      create: row,
+    await prisma.students.update({
+      where: { id: row.studentId },
+      data: { specialCaseNotes: row.note },
     });
 
   // ---------- term registrations ----------
@@ -1332,7 +1329,7 @@ async function main() {
     ...formRows.map((row) => ({ name: row.name, state: row.note })),
     {
       name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
-      state: `built-in, 3 extra fields: ${origin}/register (closed until opened from the forms page)`,
+      state: `built-in, 6 extra fields: ${origin}/register (closed until opened from the forms page)`,
     },
   ]);
   console.log('Activity assignments');

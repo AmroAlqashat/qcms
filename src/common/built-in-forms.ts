@@ -1,4 +1,4 @@
-import { BuiltInFormPurpose } from '../prisma/generated/client';
+import { BuiltInFormPurpose, Prisma } from '../prisma/generated/client';
 import { toLatinDigits } from './latin-digits';
 import { COUNTRIES } from './countries';
 
@@ -39,6 +39,23 @@ const nationalityField = () => ({
   validate: { required: true },
   defaultValue: 'jordan',
 });
+
+export const STUDENT_REGISTRATION_OPTIONAL_FIELDS: Prisma.InputJsonObject[] = [
+  {
+    ...textField('schoolName', 'اسم المدرسة', false),
+  },
+  {
+    ...textField('studentPhone', 'رقم هاتف الطالب', false),
+    validate: { required: false, maxLength: 20 },
+  },
+  {
+    type: 'textarea',
+    key: 'specialNeedsClarification',
+    label: 'توضيح الاحتياجات الخاصة',
+    input: true,
+    validate: { required: false, maxLength: 1000 },
+  },
+];
 
 // Fixed fields live in code, not in the database: the admin only builds the
 // extra fields, which are saved in Forms.form and shown after these.

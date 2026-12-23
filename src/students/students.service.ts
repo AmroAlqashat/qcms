@@ -3,6 +3,7 @@ import {
   Injectable,
   InternalServerErrorException,
   UnprocessableEntityException,
+  NotFoundException,
 } from '@nestjs/common';
 import { BuiltInFormPurpose, Prisma } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,15 +12,87 @@ import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
 import { RegisterStudentDto } from './dto/register-student.dto';
+import { LookupStudentDto } from './dto/lookup-student.dto';
 
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
+function dateOfBirthInAmman(value: string | Date): Date {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+      ? date
+      : new Date(NaN);
+  }
+
+  const instant = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(instant.getTime())) return instant;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Amman',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value;
+  const date = `${part('year')}-${part('month')}-${part('day')}`;
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
 @Injectable()
-export class StudentsService {}
+export class StudentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
+  // Match any timestamp on the submitted birth-date calendar day.
+  async lookup(dto: LookupStudentDto) {
+    const identityFilter =
+      dto.nationality === 'jordan'
+        ? Prisma.sql`identity."nationalId" = ${dto.nationalId ?? ''}`
+        : Prisma.sql`identity."passportNumber" = ${dto.passportNumber ?? ''}`;
+    const [match] = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT student."id"
+      FROM "Students" AS student
+      JOIN "StudentNatIds" AS identity
+        ON identity."id" = student."studentNatId"
+      WHERE identity."nationality" = ${dto.nationality}
+        AND ${identityFilter}
+        AND student."dateOfBirth"::date = ${dto.dateOfBirth}::date
+      LIMIT 1
+    `;
+
+    if (!match) throw new NotFoundException('لم يتم العثور على الطالب');
+    const student = await this.prisma.students.findUnique({
+      where: { id: match.id },
+      select: {
+        fullName: true,
+        guardianLinks: {
+          where: { removedAt: null },
+          select: {
+            guardian: {
+              select: {
+                fullName: true,
+                primaryPhone: true,
+                secondaryPhone: true,
+              },
+            },
+          },
+          take: 1,
+        },
+      },
+    });
+    if (!student) throw new NotFoundException('لم يتم العثور على الطالب');
+
+    const guardian = student.guardianLinks[0]?.guardian;
+    return {
+      studentFullName: student.fullName,
+      guardianFullName: guardian?.fullName ?? '',
+      guardianPrimaryPhone: guardian?.primaryPhone ?? '',
+      guardianSecondaryPhone: guardian?.secondaryPhone ?? '',
+    };
+  }
+
   // Open only while the switch is on, a term is active and the form exists.
   private async getOpenForm() {
     const [status, form] = await Promise.all([
@@ -64,6 +137,7 @@ export class StudentsService {}
     await this.saveRegistration(fixedValues, formAnswers);
   }
 
+    
     private async saveRegistration(
       fixedValues: Record<string, unknown>,
       formAnswers: Record<string, unknown>,
@@ -73,6 +147,17 @@ export class StudentsService {}
       const guardianPrimaryPhone = fixedValues.guardianPrimaryPhone;
       const guardianSecondaryPhone = fixedValues.guardianSecondaryPhone? fixedValues.guardianSecondaryPhone : null
       const guardianName = fixedValues.guardianFullName;
+      const optionalFormText = (key: string) => {
+        const value = formAnswers[key];
+        if (value === undefined || value === null || value === '') return null;
+        if (typeof value !== 'string') {
+          throw new UnprocessableEntityException(`قيمة الحقل ${key} غير صالحة`);
+        }
+        return value.trim() || null;
+      };
+      const studentPhone = optionalFormText('studentPhone');
+      const school = optionalFormText('schoolName');
+      const specialNeedsNote = optionalFormText('specialNeedsClarification');
       if (typeof fullName !== 'string' || !fullName.trim()) {
         throw new UnprocessableEntityException('اسم الطالب مطلوب');
       }
@@ -88,8 +173,7 @@ export class StudentsService {}
       if (typeof guardianName !== 'string' || !guardianName.trim()) {
         throw new UnprocessableEntityException('invalid guardian name');
       }
-      const birthDate =
-        dateOfBirth instanceof Date ? dateOfBirth : new Date(dateOfBirth);
+      const birthDate = dateOfBirthInAmman(dateOfBirth);
       if (Number.isNaN(birthDate.getTime())) {
         throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
       }
@@ -140,7 +224,6 @@ export class StudentsService {}
           let studentId = existingIdentity?.student?.id;
           let guardianId: string;
 
-
           if (!studentId) {
             const existingGaurdian = await tx.guardians.findFirst({
               where: {primaryPhone: guardianPrimaryPhone}
@@ -176,12 +259,37 @@ export class StudentsService {}
                 studentNatId: studentNatId.id,
                 fullName: fullName.trim(),
                 dateOfBirth: birthDate,
+                studentPhone,
+                school,
+                specialCaseNotes: specialNeedsNote,
               },
               select: { id: true },
             });
             studentId = student.id;
             await tx.guardianStudentLinks.create({
               data: {guardianId: guardianId, studentId: studentId}
+            })
+          } else if (studentPhone || school || specialNeedsNote) {
+            await tx.students.update({
+              where: { id: studentId },
+              data: {
+                ...(studentPhone ? { studentPhone } : {}),
+                ...(school ? { school } : {}),
+                ...(specialNeedsNote
+                  ? {
+                      specialCaseNotes: [
+                        existingIdentity?.student?.specialCaseNotes,
+                        specialNeedsNote,
+                      ]
+                        .filter((note): note is string => Boolean(note))
+                        .join('\n'),
+                    }
+                  : {}),
+              },
+            });
+            await tx.guardians.updateMany({
+              where: {primaryPhone: guardianPrimaryPhone},
+              data: {secondaryPhone: guardianSecondaryPhone, fullName: guardianName},
             })
           }
           
@@ -192,7 +300,9 @@ export class StudentsService {}
               formAnswers: formAnswers as Prisma.InputJsonValue,
             },
           });
-        });
+        },
+        {isolationLevel: 'Serializable'}
+      );
       } catch (error: unknown) {
         if (error instanceof Prisma.PrismaClientKnownRequestError) {
           if (error.code === 'P2002') {
@@ -203,3 +313,4 @@ export class StudentsService {}
         throw new InternalServerErrorException('تعذر إتمام طلب التسجيل');
       }
     }
+  }

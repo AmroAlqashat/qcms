@@ -2,11 +2,18 @@ import { Body, Controller, Get, HttpCode, Post, Render } from '@nestjs/common';
 import { StudentsService } from './students.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { RegisterStudentDto } from './dto/register-student.dto';
+import { Permission } from '../authorization/decorators/permissions-access.decorator';
+import { LookupStudentDto } from './dto/lookup-student.dto';
 
 @Controller('students')
 export class StudentController {
   constructor(private readonly studentsService: StudentsService) {}
-  async registerStudent() {}
+  @Post('registration/lookup')
+  @Public()
+  @HttpCode(200)
+  async lookup(@Body() dto: LookupStudentDto) {
+  return this.studentsService.lookup(dto);
+  }
   // Public: one link for every term; the switch on the forms page opens it.
   @Get('registration')
   @Public()
@@ -26,7 +33,7 @@ export class StudentController {
 
   @Get('pending-students')
   @Render('students/pending-students')
-  @Permission({permission_resource: 'students', permission_action: 'view'})
+  @Permission({permission_resource: 'students', permission_action: 'read'})
   async showPendingStudents() {
     //show pending students. check permissions to show assign to a halaqa button
   }

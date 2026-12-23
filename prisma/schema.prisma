@@ -258,12 +258,14 @@ model Students {
   dateOfBirth       DateTime
   studentNatId      String                 @unique
   createdAt         DateTime               @default(now())
+  studentPhone      String?
+  school            String?
+  specialCaseNotes  String?
   studentNat        StudentNatIds          @relation(fields: [studentNatId], references: [id], onDelete: Restrict)
   activityEntries   ActivityParticipants[]
   enrollments       Enrollments[]
   guardianLinks     GuardianStudentLinks[]
   transfers         HalaqaTransfers[]
-  specialCaseNotes  SpecialCaseNotes[]
   termRegistrations TermRegistrations[]
 }
 
@@ -308,15 +310,6 @@ model TermRegistrations {
   term            Terms?              @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
-}
-
-model SpecialCaseNotes {
-  id        String   @id @default(uuid())
-  studentId String
-  note      String
-  authorId  String
-  createdAt DateTime @default(now())
-  student   Students @relation(fields: [studentId], references: [id])
 }
 
 model Settings {
