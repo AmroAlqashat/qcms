@@ -6,6 +6,7 @@ declare module 'express-session' {
   interface SessionData {
     csrfToken?: string;
     staffId?: string;
+    delegateId?: string;
     sessionVersion?: number;
     loggedInAt?: number;
 

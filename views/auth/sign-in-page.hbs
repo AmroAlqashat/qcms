@@ -1,7 +1,7 @@
 {{#> auth/card}}
   {{> auth/heading
     heading="تسجيل الدخول"
-    description="أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى حسابك."
+    description="أدخل بريدك الإلكتروني أو اسم المستخدم وكلمة المرور للوصول إلى حسابك."
   }}
   <form class='space-y-5' action='/auth/signin' method='post'>
     {{> ui/csrf}}
@@ -14,16 +14,16 @@
       error=error
     }}
     {{> ui/field
-      id="sign-in-email"
-      name="email"
-      label="البريد الإلكتروني"
-      type="email"
-      value=form.email
+      id="sign-in-identifier"
+      name="identifier"
+      label="البريد الإلكتروني أو اسم المستخدم"
+      type="text"
+      value=form.identifier
       required=true
       autocomplete="username"
       dir="ltr"
       maxlength="254"
-      error=errors.email
+      error=errors.identifier
     }}
     {{> ui/field
       id="sign-in-password"

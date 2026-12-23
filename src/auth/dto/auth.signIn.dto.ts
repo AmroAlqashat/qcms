@@ -1,15 +1,11 @@
-import {
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class SignInDto {
-  @IsEmail()
+  // Staff email or delegate username.
   @IsNotEmpty()
-  email: string;
+  @MaxLength(254)
+  @IsString()
+  identifier: string;
 
   @IsNotEmpty()
   @MinLength(8)
