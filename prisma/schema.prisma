@@ -33,6 +33,7 @@ model StaffMembers {
   roleGrants             RoleStaffAssignments[]
   activityAssignments    StaffActivityAssignments[]
   classAssignments       StaffClassAssignments[]
+  delegates              delegates[]
 
   @@index([isDeleted, createdAt])
 }
@@ -47,6 +48,7 @@ model Permissions {
   rolePermissions        RolePermissions[]
   permission_actions     permission_actions       @relation(fields: [action], references: [id], onDelete: Cascade, map: "action_permission_frk")
   permission_resources   permission_resources     @relation(fields: [resource], references: [id], onDelete: Cascade, map: "resource_permission_frk")
+  delegatePermissions    delegatePermissions[]
 
   @@unique([resource, action], map: "resource_action_unique_key")
 }
@@ -169,6 +171,7 @@ model Halaqas {
   term             Terms                   @relation(fields: [termId], references: [id])
   staffAssignments StaffClassAssignments[]
   halaqaActivities HalaqaActivities[]
+  delegates        delegates[]
 }
 
 model Activities {
@@ -268,11 +271,11 @@ model Students {
 }
 
 model StudentNatIds {
-  id                String                 @id @default(uuid())
-  nationalId        String?
-  nationality       String                 @default("jordan")
-  passportNumber    String?
-  student           Students?
+  id             String    @id @default(uuid())
+  nationalId     String?
+  nationality    String    @default("jordan")
+  passportNumber String?
+  student        Students?
 }
 
 model Guardians {
@@ -306,7 +309,7 @@ model TermRegistrations {
   rejectionReason String?
   formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
-  term            Terms?              @relation(fields: [termId], references: [id])
+  term            Terms?             @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
 }
@@ -372,6 +375,46 @@ model permission_resources {
   eng_name    String        @unique(map: "resource_eng_name_unique")
   arb_name    String
   permissions Permissions[]
+}
+
+model delegates {
+  id                  String                @id @default(uuid())
+  username            String?               @unique
+  passwordHash        String?
+  name                String?
+  phone               String?
+  accessExpiresAt     DateTime
+  createdById         String
+  halaqaId            String
+  createdAt           DateTime              @default(now())
+  createdBy           StaffMembers          @relation(fields: [createdById], references: [id])
+  halaqa              Halaqas               @relation(fields: [halaqaId], references: [id])
+  delegatePermissions delegatePermissions[]
+  delegateRequests    delegateRequests[]
+}
+
+model delegatePermissions {
+  id           String      @id @default(uuid())
+  delegateId   String
+  permissionId String
+  scope        ScopeType
+  delegate     delegates   @relation(fields: [delegateId], references: [id], onDelete: Cascade)
+  permission   Permissions @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([delegateId, permissionId, scope])
+}
+
+model delegateRequests {
+  id               String                @id @default(uuid())
+  delegateId       String
+  arabicActionName String
+  method           String
+  path             String
+  body             Json
+  status           DelegateRequestStatus @default(PENDING)
+  createdAt        DateTime              @default(now())
+  decidedAt        DateTime?
+  delegate         delegates             @relation(fields: [delegateId], references: [id])
 }
 
 enum BuiltInFormPurpose {
@@ -461,4 +504,10 @@ enum JobTitle {
 enum AttendanceStatus {
   PRESENT
   ABSENT
+}
+
+enum DelegateRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
 }
