@@ -1,0 +1,39 @@
+{{#> auth/card}}
+  {{> auth/heading
+    heading="أهلًا بك"
+    description="أدخل اسمك ورقم هاتفك ليعرف المعلم من يساعده، ثم تابع إلى الحلقة."
+  }}
+  <form class='space-y-5' action='/delegates/complete-profile' method='post'>
+    {{> ui/csrf}}
+    {{> ui/form-error
+      error=error
+    }}
+    {{> ui/field
+      id="delegate-name"
+      name="name"
+      label="الاسم الكامل"
+      value=form.name
+      required=true
+      autocomplete="name"
+      minlength="2"
+      maxlength="100"
+      error=errors.name
+    }}
+    {{> ui/field
+      id="delegate-phone"
+      name="phone"
+      label="رقم الهاتف"
+      type="tel"
+      value=form.phone
+      required=true
+      autocomplete="tel"
+      dir="ltr"
+      maxlength="20"
+      error=errors.phone
+    }}
+    {{> ui/submit
+      label="المتابعة إلى الحلقة"
+      full=true
+    }}
+  </form>
+{{/auth/card}}

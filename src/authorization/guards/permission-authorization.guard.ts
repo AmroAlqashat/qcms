@@ -43,7 +43,9 @@ export class PermissionGuard implements CanActivate {
     ]);
     // Public and onboarding routes do not establish request.user.
     if (
-      (access?.kind === 'public' || access?.kind === 'onboarding') &&
+      (access?.kind === 'public' ||
+        access?.kind === 'onboarding' ||
+        access?.kind === 'delegate-onboarding') &&
       !requiredPermission
     ) {
       return true;

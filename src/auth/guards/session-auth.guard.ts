@@ -64,6 +64,22 @@ export class SessionAuthGuard implements CanActivate {
       return true;
     }
 
+    if (access?.kind === 'delegate-onboarding') {
+      const delegateId = request.session?.delegateId;
+      if (typeof delegateId !== 'string' || !delegateId)
+        return this.deny(request, response);
+
+      const delegate = await this.prisma.delegates.findUnique({
+        where: { id: delegateId, accessExpiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (!delegate) {
+        await destroySession(request);
+        return this.deny(request, response);
+      }
+      return true;
+    }
+
     const staffId = request.session?.staffId;
     if (typeof staffId !== 'string' || !staffId)
       return this.deny(request, response);
