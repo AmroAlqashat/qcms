@@ -116,6 +116,33 @@ export class AuthorizationService {
     return highestScope;
   }
 
+  async getDelegateAllowedScope(
+    delegateId: string,
+    requiredPermission: PermissionAccess,
+  ) {
+    const endpointPermission =
+      await this.findEndpointPermission(requiredPermission);
+    const delegatePermissions = await this.getDelegatePermissions(delegateId);
+    const delegateScopes = new Set(
+      delegatePermissions
+        .filter(
+          (permission) => permission.permissionId === endpointPermission.id,
+        )
+        .map((permission) => permission.scopeType),
+    );
+    const highestScope = scopePriority.find(
+      (scope) =>
+        endpointPermission.allowedScopes.includes(scope) &&
+        delegateScopes.has(scope),
+    );
+
+    if (!highestScope) {
+      throw new ForbiddenException('ليس لديك صلاحية للوصول إلى هذا المورد');
+    }
+
+    return highestScope;
+  }
+
   private async findEndpointPermission(permission: PermissionAccess) {
     const [action, resource] = await Promise.all([
       this.prisma.permission_actions.findUnique({
@@ -188,6 +215,24 @@ export class AuthorizationService {
     }
 
     return grants;
+  }
+
+  private async getDelegatePermissions(delegateId: string) {
+    // delegateId alraedy checked in SessionAuthGuard
+    const delegatePermissions = await this.prisma.delegatePermissions.findMany({
+      where: { delegateId },
+      select: {
+        permissionId: true,
+        scope: true,
+      },
+    });
+
+    const permissions = delegatePermissions.map((permission) => ({
+      permissionId: permission.permissionId,
+      scopeType: permission.scope,
+    }));
+
+    return permissions;
   }
 
   // Every active grant as 'resource:action:scope', loaded in one call.

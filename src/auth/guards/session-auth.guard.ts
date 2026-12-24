@@ -16,7 +16,7 @@ import {
 import { destroySession } from '../helpers/sessions.helpers';
 
 type AuthenticatedRequest = Request & {
-  user?: { id: string; isSuperAdmin: boolean };
+  user?: { id: string; isSuperAdmin: boolean; halaqaId?: string };
 };
 
 @Injectable()
@@ -80,6 +80,41 @@ export class SessionAuthGuard implements CanActivate {
       return true;
     }
 
+    const delegateId = request.session?.delegateId;
+    if (delegateId) {
+      const delegate = await this.loadDelegate(delegateId);
+      if (!delegate || delegate.accessExpiresAt <= new Date()) {
+        await destroySession(request);
+        return this.deny(request, response);
+      }
+
+      if (!delegate.name || !delegate.phone) {
+        return this.deny(request, response, '/delegates/complete-profile');
+      }
+
+      request.user = {
+        id: delegate.id,
+        isSuperAdmin: false,
+        halaqaId: delegate.halaqaId,
+      };
+
+      const nameParts =
+        delegate.name?.trim().split(/\s+/).filter(Boolean) ?? [];
+
+      response.locals.currentUser = {
+        id: delegate.id,
+        isDelegate: true,
+        fullName: delegate.name?.trim() || 'حسابي',
+        phone: delegate.phone,
+        initials:
+          nameParts
+            .slice(0, 2)
+            .map((part) => Array.from(part)[0])
+            .join(' ') || 'ح',
+      };
+      return true;
+    }
+
     const staffId = request.session?.staffId;
     if (typeof staffId !== 'string' || !staffId)
       return this.deny(request, response);
@@ -124,15 +159,32 @@ export class SessionAuthGuard implements CanActivate {
     });
   }
 
-  private deny(request: Request, response: Response): false {
+  private loadDelegate(id: string) {
+    return this.prisma.delegates.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        halaqaId: true,
+        accessExpiresAt: true,
+      },
+    });
+  }
+
+  private deny(
+    request: Request,
+    response: Response,
+    location = '/auth/signIn',
+  ): false {
     response.setHeader('Cache-Control', 'no-store');
     if (request.get('HX-Request') === 'true') {
-      response.setHeader('HX-Redirect', '/auth/signIn');
+      response.setHeader('HX-Redirect', location);
       response.status(401).end();
       return false;
     }
     if (wantsHtml(request)) {
-      response.redirect(303, '/auth/signIn');
+      response.redirect(303, location);
       return false;
     }
     throw new UnauthorizedException('يرجى تسجيل الدخول أولًا');

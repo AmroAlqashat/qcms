@@ -54,7 +54,16 @@
   </a>
   {{/if}}
   <div class="mt-auto border-t border-white/10 pt-3">
-    {{#if currentUser.id}}
+    {{#if currentUser.isDelegate}}
+      <div class="my-2 flex min-h-11 items-center gap-3 rounded-xl bg-white/10 px-3 py-3 text-white">
+        <span aria-hidden="true"
+          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2b827a] text-sm font-bold">{{currentUser.initials}}</span>
+        <span class="min-w-0">
+          <span class="block truncate font-semibold" title="{{currentUser.fullName}}">{{currentUser.fullName}}</span>
+          <span class="block text-xs text-[#b5cdca]"><bdi dir="ltr">{{currentUser.phone}}</bdi></span>
+        </span>
+      </div>
+    {{else if currentUser.id}}
       <a href="/staff/{{currentUser.id}}" {{#if (eq activeNav "profile")}}aria-current="page"{{/if}}
         aria-label="الملف الشخصي: {{currentUser.fullName}}"
         class="my-2 flex min-h-11 items-center gap-3 rounded-xl px-3 py-3 text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white {{#if (eq activeNav "profile")}}bg-[#2b827a] font-bold{{else}}bg-white/10 hover:bg-white/20{{/if}}">
