@@ -26,6 +26,7 @@ import { ApplicationsModule } from './applications/applications.module';
 import { RegistrationModule } from './registration/registration.module';
 import { StudentsModule } from './students/students.module';
 import { DelegatesModule } from './delegates/delegates.module';
+import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-request.interceptor';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { DelegatesModule } from './delegates/delegates.module';
     // Keep authorization after authentication while reusing the module provider.
     { provide: APP_GUARD, useExisting: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: NavigationPermissionsInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: DelegateRequestsInterceptor },
   ],
 })
 export class AppModule {}
