@@ -106,7 +106,6 @@ export class AuthService {
         passwordHash: true,
         name: true,
         phone: true,
-        halaqaId: true,
       },
     });
 
@@ -124,7 +123,7 @@ export class AuthService {
 
     await saveSession(request);
     return delegate.name && delegate.phone
-      ? `/halaqas/${delegate.halaqaId}`
+      ? '/activities'
       : '/delegates/complete-profile';
   }
 

@@ -16,7 +16,7 @@ import {
 import { destroySession } from '../helpers/sessions.helpers';
 
 type AuthenticatedRequest = Request & {
-  user?: { id: string; isSuperAdmin: boolean; halaqaId?: string };
+  user?: { id: string; isSuperAdmin: boolean };
 };
 
 @Injectable()
@@ -92,11 +92,7 @@ export class SessionAuthGuard implements CanActivate {
         return this.deny(request, response, '/delegates/complete-profile');
       }
 
-      request.user = {
-        id: delegate.id,
-        isSuperAdmin: false,
-        halaqaId: delegate.halaqaId,
-      };
+      request.user = { id: delegate.id, isSuperAdmin: false };
 
       const nameParts =
         delegate.name?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -166,7 +162,6 @@ export class SessionAuthGuard implements CanActivate {
         id: true,
         name: true,
         phone: true,
-        halaqaId: true,
         accessExpiresAt: true,
       },
     });

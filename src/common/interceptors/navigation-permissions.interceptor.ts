@@ -46,6 +46,9 @@ export class NavigationPermissionsInterceptor implements NestInterceptor {
       canViewActivities:
         permissionKeys.has('activities:read:CENTER_WIDE') ||
         permissionKeys.has('activities:read:ASSIGNED_CLASS'),
+      canViewDelegates:
+        permissionKeys.has('access_delegations:read:CENTER_WIDE') ||
+        permissionKeys.has('access_delegations:read:ASSIGNED_CLASS'),
       canViewArchive: permissionKeys.has('archive:read:CENTER_WIDE'),
     };
 

@@ -196,18 +196,24 @@ export class ActivitiesService {
     return scope === ScopeType.CENTER_WIDE
       ? {}
       : {
-          halaqaActivities: {
-            some: {
-              halaqa: {
-                staffAssignments: {
-                  some: {
-                    staffId: actorId,
-                    endedAt: null,
+          OR: [
+            {
+              halaqaActivities: {
+                some: {
+                  halaqa: {
+                    staffAssignments: {
+                      some: {
+                        staffId: actorId,
+                        endedAt: null,
+                      },
+                    },
                   },
                 },
               },
             },
-          },
+            // A delegate only reaches the activities the teacher chose.
+            { delegatePermissions: { some: { delegateId: actorId } } },
+          ],
         };
   }
   // Same check as the public apply page, so every participant's answers
@@ -290,6 +296,19 @@ export class ActivitiesService {
     if (!halaqaIds.length) return false;
     return !!(await this.prisma.staffClassAssignments.findFirst({
       where: { staffId, halaqaId: { in: halaqaIds }, endedAt: null },
+      select: { id: true },
+    }));
+  }
+  async isDelegated(delegateId: string, activityId: string, action: string) {
+    return !!(await this.prisma.delegatePermissions.findFirst({
+      where: {
+        delegateId,
+        activityId,
+        permission: {
+          permission_resources: { eng_name: 'activity_participants' },
+          permission_actions: { eng_name: action },
+        },
+      },
       select: { id: true },
     }));
   }
@@ -497,6 +516,8 @@ export class ActivitiesService {
     actorId: string,
     scope: ScopeType,
     dto: ActivityAttendanceDto,
+    // When a delegate took it, the time they sent it, not when it was accepted.
+    takenAt = new Date(),
   ) {
     await this.prisma
       .$transaction(
@@ -506,7 +527,7 @@ export class ActivitiesService {
             select: { date: true, participants: { select: { id: true } } },
           });
           if (!activity) throw new NotFoundException('النشاط غير متاح');
-          if (!isActivityDay(activity.date))
+          if (!isActivityDay(activity.date, takenAt))
             throw new ForbiddenException('يُسجل الحضور في يوم النشاط فقط');
           const ids = new Set(activity.participants.map((p) => p.id));
           const present = dto.present ?? [];
@@ -524,7 +545,7 @@ export class ActivitiesService {
           if (present.length)
             await tx.activityParticipants.updateMany({
               where: { activityId: id, id: { in: present } },
-              data: { attendanceStatus: 'PRESENT', attendedAt: new Date() },
+              data: { attendanceStatus: 'PRESENT', attendedAt: takenAt },
             });
           await this.audit.record(tx, {
             actorId,

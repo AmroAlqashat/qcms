@@ -47,6 +47,16 @@ export class SettingsService {
     return value;
   }
 
+  async getDelegateAccessExpiryHours(): Promise<number> {
+    const row = await this.prisma.settings.findFirst({
+      where: { key: 'delegateAccessExpiryHours' },
+      orderBy: [{ setAt: 'desc' }, { id: 'desc' }],
+    });
+    const hours = Number(row?.value);
+    // Capped at ten years so the expiry is always a valid date.
+    return Number.isInteger(hours) && hours >= 1 ? Math.min(hours, 87_600) : 24;
+  }
+
   async getSettings(actorEndpointPermissionScope: ScopeType) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
     const settings = await this.prisma.settings.findMany({

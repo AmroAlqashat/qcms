@@ -12,6 +12,8 @@
     {{#if archived}}العودة إلى الأرشيف{{else}}العودة إلى الأنشطة{{/if}}
   </a>
 
+  {{#if requestSent}}{{> ui/alert message="أُرسل الحضور إلى المعلم. لن يُحفظ قبل موافقته."}}{{/if}}
+
   {{!-- Header: badges, name, actions --}}
   <header class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -154,11 +156,13 @@
                     <input class="h-5 w-5 accent-[#287a73]" type="checkbox" name="present" value="{{id}}" {{#if (eq attendanceStatus "PRESENT")}}checked{{/if}}>
                   </span>
                 </label>
+                {{#if ../canViewAnswers}}
                 <a href="/activities/{{../activity.id}}/participants/{{id}}/answers" hx-get="/activities/{{../activity.id}}/participants/{{id}}/answers" hx-target="#modal-root" aria-haspopup="dialog"
                   aria-label="إجابات {{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}"
                   class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-[#287a73] {{#if hasAnswers}}border-[#a8dfdc] bg-white text-[#287a73] hover:bg-[#f0faf9]{{else}}border-slate-200 bg-white text-slate-400 hover:bg-slate-50{{/if}}">
                   {{> ui/icon name="document" class="h-4 w-4"}}<span class="hidden sm:inline">الإجابات</span>
                 </a>
+                {{/if}}
                 </div>
               {{else}}
                 <div class="flex min-h-14 items-center justify-between gap-3 px-2 py-2">
@@ -176,11 +180,13 @@
                     <span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">لم يُسجّل الحضور</span>
                   {{/if}}
                   {{!-- Last item = far left in RTL, same as in attendance mode. --}}
+                  {{#if ../canViewAnswers}}
                   <a href="/activities/{{../activity.id}}/participants/{{id}}/answers" hx-get="/activities/{{../activity.id}}/participants/{{id}}/answers" hx-target="#modal-root" aria-haspopup="dialog"
                   aria-label="إجابات {{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}"
                   class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-[#287a73] {{#if hasAnswers}}border-[#a8dfdc] bg-white text-[#287a73] hover:bg-[#f0faf9]{{else}}border-slate-200 bg-white text-slate-400 hover:bg-slate-50{{/if}}">
                   {{> ui/icon name="document" class="h-4 w-4"}}<span class="hidden sm:inline">الإجابات</span>
                 </a>
+                  {{/if}}
                   </span>
                 </div>
               {{/if}}
@@ -192,7 +198,7 @@
             </li>
           {{/each}}
         </ul>
-        {{#if canAttend}}{{#if activity.participants.length}}<div class="mt-4">{{> ui/submit label="حفظ الحضور"}}</div>{{/if}}{{/if}}
+        {{#if canAttend}}{{#if activity.participants.length}}<div class="mt-4">{{#if currentUser.isDelegate}}{{> ui/submit label="إرسال الحضور للمعلم"}}{{else}}{{> ui/submit label="حفظ الحضور"}}{{/if}}</div>{{/if}}{{/if}}
       </form>
     </section>
   {{/if}}

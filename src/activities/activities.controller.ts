@@ -148,12 +148,21 @@ export class ActivitiesController {
           action,
           ScopeType.ASSIGNED_CLASS,
         )) &&
-        (await this.activitiesService.isAssigned(actor.id, activityHalaqaIds)));
+        (await this.activitiesService.isAssigned(
+          actor.id,
+          activityHalaqaIds,
+        ))) ||
+      (await this.activitiesService.isDelegated(actor.id, id, action));
+    const canUpdateParticipants = await permits('update');
+    const canViewAnswers = await permits('read');
     return {
       canRegister: !archived && (await permits('create')),
       canAttend:
-        !archived && isActivityDay(activity.date) && (await permits('update')),
-      canViewParticipants: await permits('read'),
+        !archived && isActivityDay(activity.date) && canUpdateParticipants,
+      // Taking attendance needs the names; the answers need their own permission.
+      canViewParticipants: canViewAnswers || canUpdateParticipants,
+      canViewAnswers,
+      requestSent: req.query.requestSent === '1',
       registrationOpen: !archived && isRegistrationOpen(activity),
       // Full link to share (WhatsApp...): the address the staff member used
       // to open the app, so it also works from a phone on the LAN.

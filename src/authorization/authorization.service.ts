@@ -275,16 +275,38 @@ export class AuthorizationService {
       },
     });
 
-    const grants = [
-      ...(staff?.directPermissionGrants ?? []),
-      ...(staff?.roleGrants.flatMap(({ role }) => role.rolePermissions) ?? []),
-    ];
+    const grants = staff
+      ? [
+          ...staff.directPermissionGrants,
+          ...staff.roleGrants.flatMap(({ role }) => role.rolePermissions),
+        ]
+      : await this.getDelegateGrants(staffId);
     return new Set(
       grants.map(
         (grant) =>
           `${grant.permission.permission_resources.eng_name}:${grant.permission.permission_actions.eng_name}:${grant.scopeType}`,
       ),
     );
+  }
+
+  private async getDelegateGrants(delegateId: string) {
+    const permissions = await this.prisma.delegatePermissions.findMany({
+      where: { delegateId },
+      select: {
+        scope: true,
+        permission: {
+          select: {
+            permission_resources: { select: { eng_name: true } },
+            permission_actions: { select: { eng_name: true } },
+          },
+        },
+      },
+    });
+
+    return permissions.map(({ scope, permission }) => ({
+      scopeType: scope,
+      permission,
+    }));
   }
 
   async hasPermission(

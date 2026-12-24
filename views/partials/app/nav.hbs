@@ -15,6 +15,12 @@
     {{> ui/icon name="calendar"}}الأنشطة
   </a>
   {{/if}}
+  {{#if navigationPermissions.canViewDelegates}}
+  <a href="/delegates" {{#if (eq activeNav "delegates")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "delegates")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="users"}}المساعدون
+  </a>
+  {{/if}}
   {{#if (or navigationPermissions.canViewStaff navigationPermissions.canViewStaffInvitations navigationPermissions.canViewRoles navigationPermissions.canViewForms navigationPermissions.canViewArchive navigationPermissions.canViewSettings)}}
   <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">الإدارة</p>
   {{/if}}
@@ -81,6 +87,7 @@
         class="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[#b5cdca] hover:bg-white/10">
         {{> ui/icon name="logout"}}تسجيل الخروج
       </button>
+      {{#if currentUser.isDelegate}}<p class="px-3 pb-2 text-xs leading-5 text-[#b5cdca]">تسجيل الخروج ينهي وصولك نهائيًا.</p>{{/if}}
     </form>
   </div>
 </nav>

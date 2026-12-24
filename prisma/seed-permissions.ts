@@ -121,6 +121,18 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     scopes: 'CH',
   },
   {
+    resource: 'تفويض الوصول',
+    category: 'الحلقات والأنشطة',
+    scopes: 'CH',
+    actions: ['create', 'read', 'delete'],
+  },
+  {
+    resource: 'طلبات التفويض',
+    category: 'الحلقات والأنشطة',
+    scopes: 'CH',
+    actions: ['read', 'update'],
+  },
+  {
     resource: 'الطلاب',
     category: 'الطلاب',
     scopes: 'CH',

@@ -160,35 +160,36 @@ model Terms {
 }
 
 model Halaqas {
-  archivedAt       DateTime?
-  id               String                  @id @default(uuid())
-  termId           String
-  name             String
-  meetingDays      Json
-  enrollments      Enrollments[]
-  transfersFrom    HalaqaTransfers[]       @relation("TransferFrom")
-  transfersTo      HalaqaTransfers[]       @relation("TransferTo")
-  term             Terms                   @relation(fields: [termId], references: [id])
-  staffAssignments StaffClassAssignments[]
-  halaqaActivities HalaqaActivities[]
-  delegates        delegates[]
+  archivedAt          DateTime?
+  id                  String                  @id @default(uuid())
+  termId              String
+  name                String
+  meetingDays         Json
+  enrollments         Enrollments[]
+  transfersFrom       HalaqaTransfers[]       @relation("TransferFrom")
+  transfersTo         HalaqaTransfers[]       @relation("TransferTo")
+  term                Terms                   @relation(fields: [termId], references: [id])
+  staffAssignments    StaffClassAssignments[]
+  halaqaActivities    HalaqaActivities[]
+  delegatePermissions delegatePermissions[]
 }
 
 model Activities {
-  id               String                     @id @default(uuid())
-  formId           String
-  archivedAt       DateTime?
-  isFormEnabled    Boolean                    @default(false)
-  formClosesAt     DateTime?
-  name             String
-  level            ActivityLevel
-  isCenterWide     Boolean
-  date             DateTime
-  location         String                     @db.VarChar(200)
-  form             Forms                      @relation(fields: [formId], references: [id])
-  participants     ActivityParticipants[]
-  staffAssignments StaffActivityAssignments[]
-  halaqaActivities HalaqaActivities[]
+  id                  String                     @id @default(uuid())
+  formId              String
+  archivedAt          DateTime?
+  isFormEnabled       Boolean                    @default(false)
+  formClosesAt        DateTime?
+  name                String
+  level               ActivityLevel
+  isCenterWide        Boolean
+  date                DateTime
+  location            String                     @db.VarChar(200)
+  form                Forms                      @relation(fields: [formId], references: [id])
+  participants        ActivityParticipants[]
+  staffAssignments    StaffActivityAssignments[]
+  halaqaActivities    HalaqaActivities[]
+  delegatePermissions delegatePermissions[]
 }
 
 model HalaqaActivities {
@@ -385,10 +386,8 @@ model delegates {
   phone               String?
   accessExpiresAt     DateTime
   createdById         String
-  halaqaId            String
   createdAt           DateTime              @default(now())
   createdBy           StaffMembers          @relation(fields: [createdById], references: [id])
-  halaqa              Halaqas               @relation(fields: [halaqaId], references: [id])
   delegatePermissions delegatePermissions[]
   delegateRequests    delegateRequests[]
 }
@@ -398,10 +397,16 @@ model delegatePermissions {
   delegateId   String
   permissionId String
   scope        ScopeType
+  activityId   String?
+  halaqaId     String?
   delegate     delegates   @relation(fields: [delegateId], references: [id], onDelete: Cascade)
   permission   Permissions @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  activity     Activities? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  halaqa       Halaqas?    @relation(fields: [halaqaId], references: [id], onDelete: Cascade)
 
-  @@unique([delegateId, permissionId, scope])
+  // The migration also requires exactly one of activityId and halaqaId.
+  @@unique([delegateId, permissionId, activityId])
+  @@unique([delegateId, permissionId, halaqaId])
 }
 
 model delegateRequests {
@@ -481,6 +486,10 @@ enum AuditAction {
   TERM_RESTORED
   HALAQA_RESTORED
   ACTIVITY_RESTORED
+  DELEGATE_CREATED
+  DELEGATE_CANCELLED
+  DELEGATE_SIGNED_OUT
+  DELEGATE_EXPIRED
 }
 
 enum AuditTarget {
@@ -491,6 +500,7 @@ enum AuditTarget {
   ROLE
   HALAQA
   FORM
+  DELEGATE
 }
 
 enum JobTitle {
