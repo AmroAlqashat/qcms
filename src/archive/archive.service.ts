@@ -21,6 +21,7 @@ export type ArchiveListRow = {
   label: string;
   date: string;
   canRestore: boolean;
+  canOpen: boolean;
   groupOnly: boolean;
   children: ArchiveListRow[];
 };
@@ -125,50 +126,30 @@ export class ArchiveService {
   }
 
   async list(actorId: string, type: string, search: string, page: number) {
-    const can = (resource: string) =>
-      this.auth.hasPermission(actorId, resource, 'read', 'CENTER_WIDE');
-    const [terms, halaqas, activities, assignedActivities, assignedHalaqas] =
-      await Promise.all([
-        can('terms'),
-        can('halaqas'),
-        can('activities'),
-        this.auth.hasPermission(
-          actorId,
-          'activities',
-          'read',
-          'ASSIGNED_CLASS',
-        ),
-        this.auth.hasPermission(actorId, 'halaqas', 'read', 'ASSIGNED_CLASS'),
-      ]);
-    const sources: Prisma.Sql[] = [];
-    if (terms)
-      sources.push(
-        Prisma.sql`SELECT id,"termId" AS name,'terms' AS kind,"archivedAt",("archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",ARRAY[]::text[] AS "halaqaIds",NULL::text AS "halaqaName",id AS "termKey","termId" AS "termName" FROM "Terms"`,
-      );
-    if (halaqas || assignedHalaqas)
-      sources.push(
-        Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt",(h."archivedAt" IS NOT NULL) AS "directlyArchived",h.id AS "halaqaId",ARRAY[h.id]::text[] AS "halaqaIds",h.name AS "halaqaName",t.id AS "termKey",t."termId" AS "termName" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId" WHERE ${halaqas} OR EXISTS(SELECT 1 FROM "StaffClassAssignments" s WHERE s."halaqaId"=h.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)`,
-      );
-    if (activities || assignedActivities)
-      sources.push(
-        Prisma.sql`SELECT a.id,a.name,'activities' AS kind,COALESCE(a."archivedAt",CASE WHEN COUNT(h.id)>0 AND BOOL_AND(h."archivedAt" IS NOT NULL) THEN MAX(h."archivedAt") END) AS "archivedAt",(a."archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",COALESCE(array_agg(DISTINCT h.id) FILTER (WHERE h.id IS NOT NULL),ARRAY[]::text[]) AS "halaqaIds",NULL::text AS "halaqaName",NULL::text AS "termKey",NULL::text AS "termName" FROM "Activities" a LEFT JOIN "HalaqaActivities" ha ON ha."activityId"=a.id LEFT JOIN "Halaqas" h ON h.id=ha."halaqaId" WHERE (${activities} OR EXISTS(SELECT 1 FROM "HalaqaActivities" assignedHa JOIN "StaffClassAssignments" s ON s."halaqaId"=assignedHa."halaqaId" WHERE assignedHa."activityId"=a.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL)) GROUP BY a.id,a.name,a."archivedAt"`,
-      );
-    const rows = sources.length
-      ? await this.db.$queryRaw<
-          {
-            id: string;
-            name: string;
-            kind: 'terms' | 'halaqas' | 'activities';
-            archivedAt: Date;
-            directlyArchived: boolean;
-            halaqaId: string | null;
-            halaqaIds: string[];
-            halaqaName: string | null;
-            termKey: string | null;
-            termName: string | null;
-          }[]
-        >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`
-      : [];
+    const [allActivities, assignedActivities] = await Promise.all([
+      this.auth.hasPermission(actorId, 'activities', 'read', 'CENTER_WIDE'),
+      this.auth.hasPermission(actorId, 'activities', 'read', 'ASSIGNED_CLASS'),
+    ]);
+    const sources = [
+      Prisma.sql`SELECT id,"termId" AS name,'terms' AS kind,"archivedAt",("archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",ARRAY[]::text[] AS "halaqaIds",NULL::text AS "halaqaName",id AS "termKey","termId" AS "termName",false AS "canOpen" FROM "Terms"`,
+      Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt",(h."archivedAt" IS NOT NULL) AS "directlyArchived",h.id AS "halaqaId",ARRAY[h.id]::text[] AS "halaqaIds",h.name AS "halaqaName",t.id AS "termKey",t."termId" AS "termName",false AS "canOpen" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId"`,
+      Prisma.sql`SELECT a.id,a.name,'activities' AS kind,COALESCE(a."archivedAt",CASE WHEN COUNT(h.id)>0 AND BOOL_AND(h."archivedAt" IS NOT NULL) THEN MAX(h."archivedAt") END) AS "archivedAt",(a."archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",COALESCE(array_agg(DISTINCT h.id) FILTER (WHERE h.id IS NOT NULL),ARRAY[]::text[]) AS "halaqaIds",NULL::text AS "halaqaName",NULL::text AS "termKey",NULL::text AS "termName",(${allActivities} OR (${assignedActivities} AND (EXISTS(SELECT 1 FROM "HalaqaActivities" assignedHa JOIN "StaffClassAssignments" s ON s."halaqaId"=assignedHa."halaqaId" WHERE assignedHa."activityId"=a.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL) OR EXISTS(SELECT 1 FROM "StaffActivityAssignments" sa WHERE sa."activityId"=a.id AND sa."staffId"=${actorId} AND sa."endedAt" IS NULL)))) AS "canOpen" FROM "Activities" a LEFT JOIN "HalaqaActivities" ha ON ha."activityId"=a.id LEFT JOIN "Halaqas" h ON h.id=ha."halaqaId" GROUP BY a.id,a.name,a."archivedAt"`,
+    ];
+    const rows = await this.db.$queryRaw<
+      {
+        id: string;
+        name: string;
+        kind: 'terms' | 'halaqas' | 'activities';
+        archivedAt: Date;
+        directlyArchived: boolean;
+        halaqaId: string | null;
+        halaqaIds: string[];
+        halaqaName: string | null;
+        termKey: string | null;
+        termName: string | null;
+        canOpen: boolean;
+      }[]
+    >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`;
     const canRestore = await this.auth.hasPermission(
       actorId,
       'archive',
@@ -232,6 +213,7 @@ export class ArchiveService {
           label: 'فصل',
           date: row.date,
           canRestore: false,
+          canOpen: false,
           groupOnly: true,
           children: [],
         };
@@ -257,9 +239,6 @@ export class ArchiveService {
         'create',
         'CENTER_WIDE',
       ),
-      terms,
-      halaqas: halaqas || assignedHalaqas,
-      activities: activities || assignedActivities,
       type,
       search,
       previous: page > 1 ? link(page - 1) : null,

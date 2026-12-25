@@ -131,6 +131,7 @@ export class ActivitiesController {
       scope,
     );
     const archived = !!activity.archivedAt;
+    if (archived) await this.assertCanViewArchived(actor.id);
     const permits = async (action: string) =>
       (await this.authorizationService.hasPermission(
         actor.id,
@@ -275,6 +276,7 @@ export class ActivitiesController {
       participantId,
       scope,
     );
+    if (answers.archived) await this.assertCanViewArchived(actor.id);
     return {
       ...answers,
       activityId: id,
@@ -364,5 +366,15 @@ export class ActivitiesController {
   ) {
     await this.activitiesService.attendance(id, actor.id, scope, dto);
     res.redirect(303, '/activities/' + id);
+  }
+
+  private async assertCanViewArchived(actorId: string) {
+    const canViewArchive = await this.authorizationService.hasPermission(
+      actorId,
+      'archive',
+      'read',
+      ScopeType.CENTER_WIDE,
+    );
+    if (!canViewArchive) throw new NotFoundException('النشاط غير موجود');
   }
 }

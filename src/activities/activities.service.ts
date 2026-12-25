@@ -250,7 +250,12 @@ export class ActivitiesService {
         formAnswers: true,
         student: { select: { fullName: true } },
         guest: { select: { fullName: true } },
-        activity: { select: { form: { select: { name: true, form: true } } } },
+        activity: {
+          select: {
+            archivedAt: true,
+            form: { select: { name: true, form: true } },
+          },
+        },
       },
     });
     if (!participant) throw new NotFoundException('المشارك غير موجود');
@@ -260,6 +265,7 @@ export class ActivitiesService {
     return {
       name,
       isGuest: !participant.student,
+      archived: !!participant.activity.archivedAt,
       formName: participant.activity.form.name,
       // {} = the form has no fields to answer.
       hasAnswers: Object.keys(participant.formAnswers ?? {}).length > 0,
