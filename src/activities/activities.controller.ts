@@ -131,9 +131,6 @@ export class ActivitiesController {
       scope,
     );
     const archived = !!activity.archivedAt;
-    const activityHalaqaIds = activity.halaqaActivities.map(
-      ({ halaqaId }) => halaqaId,
-    );
     const permits = async (action: string) =>
       (await this.authorizationService.hasPermission(
         actor.id,
@@ -141,17 +138,13 @@ export class ActivitiesController {
         action,
         ScopeType.CENTER_WIDE,
       )) ||
-      (activityHalaqaIds.length > 0 &&
-        (await this.authorizationService.hasPermission(
-          actor.id,
-          'activity_participants',
-          action,
-          ScopeType.ASSIGNED_CLASS,
-        )) &&
-        (await this.activitiesService.isAssigned(
-          actor.id,
-          activityHalaqaIds,
-        ))) ||
+      ((await this.authorizationService.hasPermission(
+        actor.id,
+        'activity_participants',
+        action,
+        ScopeType.ASSIGNED_CLASS,
+      )) &&
+        (await this.activitiesService.isAssigned(actor.id, id))) ||
       (await this.activitiesService.isDelegated(actor.id, id, action));
     const canUpdateParticipants = await permits('update');
     const canViewAnswers = await permits('read');

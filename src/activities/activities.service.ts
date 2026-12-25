@@ -211,6 +211,7 @@ export class ActivitiesService {
                 },
               },
             },
+            { staffAssignments: { some: { staffId: actorId, endedAt: null } } },
             // A delegate only reaches the activities the teacher chose.
             { delegatePermissions: { some: { delegateId: actorId } } },
           ],
@@ -292,10 +293,12 @@ export class ActivitiesService {
     if (!activity) throw new NotFoundException('النشاط غير موجود');
     return activity;
   }
-  async isAssigned(staffId: string, halaqaIds: string[]) {
-    if (!halaqaIds.length) return false;
-    return !!(await this.prisma.staffClassAssignments.findFirst({
-      where: { staffId, halaqaId: { in: halaqaIds }, endedAt: null },
+  async isAssigned(staffId: string, activityId: string) {
+    return !!(await this.prisma.activities.findFirst({
+      where: {
+        id: activityId,
+        ...this.visibility(staffId, ScopeType.ASSIGNED_CLASS),
+      },
       select: { id: true },
     }));
   }
@@ -389,7 +392,7 @@ export class ActivitiesService {
           const student = await tx.students.findFirst({
             where: {
               id: dto.studentId,
-              ...(scope === ScopeType.ASSIGNED_CLASS && halaqaIds.length
+              ...(scope === ScopeType.ASSIGNED_CLASS
                 ? {
                     enrollments: {
                       some: {
