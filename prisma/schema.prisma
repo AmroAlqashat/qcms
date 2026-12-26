@@ -34,6 +34,7 @@ model StaffMembers {
   activityAssignments    StaffActivityAssignments[]
   classAssignments       StaffClassAssignments[]
   delegates              delegates[]
+  halaqaAttendances      HalaqaAttendances[]
 
   @@index([isDeleted, createdAt])
 }
@@ -174,6 +175,19 @@ model Halaqas {
   delegatePermissions delegatePermissions[]
 }
 
+model HalaqaAttendances {
+  id           String                  @id @default(uuid())
+  enrollmentId String
+  sessionDate  DateTime                @db.Date
+  status       StudentHalaqaAttendance
+  attendedAt   DateTime                @default(now())
+  recordedById String
+  enrollment   Enrollments             @relation(fields: [enrollmentId], references: [id])
+  recordedBy   StaffMembers            @relation(fields: [recordedById], references: [id])
+
+  @@unique([enrollmentId, sessionDate])
+}
+
 model Activities {
   id                  String                     @id @default(uuid())
   formId              String
@@ -210,13 +224,14 @@ model Forms {
 }
 
 model Enrollments {
-  id         String    @id @default(uuid())
-  studentId  String
-  halaqaId   String
-  enrolledAt DateTime  @default(now())
-  endedAt    DateTime?
-  halaqa     Halaqas   @relation(fields: [halaqaId], references: [id])
-  student    Students  @relation(fields: [studentId], references: [id])
+  id                String              @id @default(uuid())
+  studentId         String
+  halaqaId          String
+  enrolledAt        DateTime            @default(now())
+  endedAt           DateTime?
+  halaqa            Halaqas             @relation(fields: [halaqaId], references: [id])
+  student           Students            @relation(fields: [studentId], references: [id])
+  halaqaAttendances HalaqaAttendances[]
 }
 
 model HalaqaTransfers {
@@ -490,6 +505,8 @@ enum AuditAction {
   DELEGATE_CANCELLED
   DELEGATE_SIGNED_OUT
   DELEGATE_EXPIRED
+  HALAQA_ATTENDANCE
+  HALAQA_ATTENDANCE_EDITED
 }
 
 enum AuditTarget {
@@ -520,4 +537,11 @@ enum DelegateRequestStatus {
   PENDING
   ACCEPTED
   REJECTED
+}
+
+enum StudentHalaqaAttendance {
+  ABSENT
+  PRESENT
+  LATE
+  EXCUSED
 }
