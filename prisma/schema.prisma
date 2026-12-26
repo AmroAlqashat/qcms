@@ -213,6 +213,8 @@ model Enrollments {
   endedAt    DateTime?
   halaqa     Halaqas   @relation(fields: [halaqaId], references: [id])
   student    Students  @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, halaqaId])
 }
 
 model HalaqaTransfers {
@@ -430,6 +432,7 @@ enum AuditAction {
   TERM_RESTORED
   HALAQA_RESTORED
   ACTIVITY_RESTORED
+  STUDENT_ASSIGNED
 }
 
 enum AuditTarget {

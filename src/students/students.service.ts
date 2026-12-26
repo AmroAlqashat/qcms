@@ -5,7 +5,11 @@ import {
   UnprocessableEntityException,
   NotFoundException,
 } from '@nestjs/common';
-import { BuiltInFormPurpose, Prisma } from '../prisma/generated/client';
+import {
+  AuditAction,
+  BuiltInFormPurpose,
+  Prisma,
+} from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
@@ -19,7 +23,8 @@ const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 function dateOfBirthInAmman(value: string | Date): Date {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(`${value}T00:00:00.000Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+    return !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value
       ? date
       : new Date(NaN);
   }
@@ -45,6 +50,46 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
+
+  async assignStudentToHalaqa(
+    studentId: string,
+    halaqaId: string,
+    actorId: string,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await tx.enrollments.create({
+            data: { studentId, halaqaId },
+          });
+          await tx.auditEvents.create({
+            data: {
+              actionType: AuditAction.STUDENT_ASSIGNED,
+              targetType: 'STUDENT',
+              targetId: studentId,
+              actorId,
+              isSuccess: true,
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2034') {
+          throw new ConflictException('حدث تعارض أثناء الحفظ، حاول مرة أخرى');
+        }
+        if (error.code === 'P2002') {
+          throw new ConflictException('الطالب مسجل في هذه الحلقة مسبقًا');
+        }
+        if (error.code === 'P2003' || error.code === 'P2025') {
+          throw new NotFoundException('الطالب أو الحلقة غير موجودة');
+        }
+      }
+      throw new InternalServerErrorException('تعذر إسناد الطالب إلى الحلقة');
+    }
+  }
+
   // Match any timestamp on the submitted birth-date calendar day.
   async lookup(dto: LookupStudentDto) {
     const identityFilter =
@@ -137,85 +182,99 @@ export class StudentsService {
     await this.saveRegistration(fixedValues, formAnswers);
   }
 
-    
-    private async saveRegistration(
-      fixedValues: Record<string, unknown>,
-      formAnswers: Record<string, unknown>,
+  private async saveRegistration(
+    fixedValues: Record<string, unknown>,
+    formAnswers: Record<string, unknown>,
+  ) {
+    const fullName = fixedValues.studentFullName;
+    const dateOfBirth = fixedValues.dateOfBirth;
+    const guardianPrimaryPhone = fixedValues.guardianPrimaryPhone;
+    const guardianSecondaryPhone = fixedValues.guardianSecondaryPhone
+      ? fixedValues.guardianSecondaryPhone
+      : null;
+    const guardianName = fixedValues.guardianFullName;
+    const optionalFormText = (key: string) => {
+      const value = formAnswers[key];
+      if (value === undefined || value === null || value === '') return null;
+      if (typeof value !== 'string') {
+        throw new UnprocessableEntityException(`قيمة الحقل ${key} غير صالحة`);
+      }
+      return value.trim() || null;
+    };
+    const studentPhone = optionalFormText('studentPhone');
+    const school = optionalFormText('schoolName');
+    const specialNeedsNote = optionalFormText('specialNeedsClarification');
+    if (typeof fullName !== 'string' || !fullName.trim()) {
+      throw new UnprocessableEntityException('اسم الطالب مطلوب');
+    }
+    if (typeof dateOfBirth !== 'string' && !(dateOfBirth instanceof Date)) {
+      throw new UnprocessableEntityException('تاريخ الميلاد مطلوب');
+    }
+    if (
+      typeof guardianPrimaryPhone !== 'string' ||
+      !guardianPrimaryPhone.trim()
     ) {
-      const fullName = fixedValues.studentFullName;
-      const dateOfBirth = fixedValues.dateOfBirth;
-      const guardianPrimaryPhone = fixedValues.guardianPrimaryPhone;
-      const guardianSecondaryPhone = fixedValues.guardianSecondaryPhone? fixedValues.guardianSecondaryPhone : null
-      const guardianName = fixedValues.guardianFullName;
-      const optionalFormText = (key: string) => {
-        const value = formAnswers[key];
-        if (value === undefined || value === null || value === '') return null;
-        if (typeof value !== 'string') {
-          throw new UnprocessableEntityException(`قيمة الحقل ${key} غير صالحة`);
-        }
-        return value.trim() || null;
-      };
-      const studentPhone = optionalFormText('studentPhone');
-      const school = optionalFormText('schoolName');
-      const specialNeedsNote = optionalFormText('specialNeedsClarification');
-      if (typeof fullName !== 'string' || !fullName.trim()) {
-        throw new UnprocessableEntityException('اسم الطالب مطلوب');
-      }
-      if (typeof dateOfBirth !== 'string' && !(dateOfBirth instanceof Date)) {
-        throw new UnprocessableEntityException('تاريخ الميلاد مطلوب');
-      }
-      if (typeof guardianPrimaryPhone !== 'string' || !guardianPrimaryPhone.trim()) {
-        throw new UnprocessableEntityException('atleast one phone number is required');
-      }
-      if (guardianSecondaryPhone !== null && (typeof guardianSecondaryPhone !== 'string' || !guardianSecondaryPhone.trim())) {
-        throw new UnprocessableEntityException('invalid secondary phone number');
-      }
-      if (typeof guardianName !== 'string' || !guardianName.trim()) {
-        throw new UnprocessableEntityException('invalid guardian name');
-      }
-      const birthDate = dateOfBirthInAmman(dateOfBirth);
-      if (Number.isNaN(birthDate.getTime())) {
-        throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
-      }
+      throw new UnprocessableEntityException(
+        'atleast one phone number is required',
+      );
+    }
+    if (
+      guardianSecondaryPhone !== null &&
+      (typeof guardianSecondaryPhone !== 'string' ||
+        !guardianSecondaryPhone.trim())
+    ) {
+      throw new UnprocessableEntityException('invalid secondary phone number');
+    }
+    if (typeof guardianName !== 'string' || !guardianName.trim()) {
+      throw new UnprocessableEntityException('invalid guardian name');
+    }
+    const birthDate = dateOfBirthInAmman(dateOfBirth);
+    if (Number.isNaN(birthDate.getTime())) {
+      throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
+    }
 
-      let identity: {
-        nationality: string;
-        nationalId: string | null;
-        passportNumber: string | null;
-      };
+    let identity: {
+      nationality: string;
+      nationalId: string | null;
+      passportNumber: string | null;
+    };
 
+    if (
+      typeof fixedValues.nationality !== 'string' ||
+      !NATIONALITY_VALUES.some((value) => value === fixedValues.nationality)
+    ) {
+      throw new UnprocessableEntityException('الجنسية غير صالحة');
+    }
+
+    if (fixedValues.nationality === 'jordan') {
       if (
-        typeof fixedValues.nationality !== 'string' ||
-        !NATIONALITY_VALUES.some((value) => value === fixedValues.nationality)
+        typeof fixedValues.nationalId !== 'string' ||
+        !fixedValues.nationalId
       ) {
-        throw new UnprocessableEntityException('الجنسية غير صالحة');
+        throw new UnprocessableEntityException('الرقم الوطني مطلوب');
       }
-
-      if (fixedValues.nationality === 'jordan') {
-        if (typeof fixedValues.nationalId !== 'string' || !fixedValues.nationalId) {
-          throw new UnprocessableEntityException('الرقم الوطني مطلوب');
-        }
-        identity = {
-          nationality: 'jordan',
-          nationalId: fixedValues.nationalId,
-          passportNumber: null,
-        };
-      } else {
-        if (
-          typeof fixedValues.passportNumber !== 'string' ||
-          !fixedValues.passportNumber
-        ) {
-          throw new UnprocessableEntityException('رقم جواز السفر مطلوب');
-        }
-        identity = {
-          nationality: fixedValues.nationality,
-          passportNumber: fixedValues.passportNumber,
-          nationalId: null,
-        };
+      identity = {
+        nationality: 'jordan',
+        nationalId: fixedValues.nationalId,
+        passportNumber: null,
+      };
+    } else {
+      if (
+        typeof fixedValues.passportNumber !== 'string' ||
+        !fixedValues.passportNumber
+      ) {
+        throw new UnprocessableEntityException('رقم جواز السفر مطلوب');
       }
+      identity = {
+        nationality: fixedValues.nationality,
+        passportNumber: fixedValues.passportNumber,
+        nationalId: null,
+      };
+    }
 
-      try {
-        return await this.prisma.$transaction(async (tx) => {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
           const existingIdentity = await tx.studentNatIds.findFirst({
             where: identity,
             include: { student: true },
@@ -226,26 +285,25 @@ export class StudentsService {
 
           if (!studentId) {
             const existingGaurdian = await tx.guardians.findFirst({
-              where: {primaryPhone: guardianPrimaryPhone}
-            })
-            if(existingGaurdian?.id) {
+              where: { primaryPhone: guardianPrimaryPhone },
+            });
+            if (existingGaurdian?.id) {
               guardianId = existingGaurdian?.id;
               await tx.guardians.update({
-                where: {id: guardianId},
+                where: { id: guardianId },
                 data: {
                   fullName: guardianName,
-                  secondaryPhone: guardianSecondaryPhone
-                }
-              })
-            }
-            else {
+                  secondaryPhone: guardianSecondaryPhone,
+                },
+              });
+            } else {
               const guardian = await tx.guardians.create({
                 data: {
                   fullName: guardianName,
                   primaryPhone: guardianPrimaryPhone,
                   secondaryPhone: guardianSecondaryPhone,
-                  createdAt: new Date()
-                }})
+                },
+              });
               guardianId = guardian.id;
             }
 
@@ -267,8 +325,8 @@ export class StudentsService {
             });
             studentId = student.id;
             await tx.guardianStudentLinks.create({
-              data: {guardianId: guardianId, studentId: studentId}
-            })
+              data: { guardianId: guardianId, studentId: studentId },
+            });
           } else if (studentPhone || school || specialNeedsNote) {
             await tx.students.update({
               where: { id: studentId },
@@ -288,11 +346,13 @@ export class StudentsService {
               },
             });
             await tx.guardians.updateMany({
-              where: {primaryPhone: guardianPrimaryPhone},
-              data: {secondaryPhone: guardianSecondaryPhone, fullName: guardianName},
-            })
+              where: { primaryPhone: guardianPrimaryPhone },
+              data: {
+                secondaryPhone: guardianSecondaryPhone,
+                fullName: guardianName,
+              },
+            });
           }
-          
           return tx.termRegistrations.create({
             data: {
               studentId,
@@ -301,16 +361,24 @@ export class StudentsService {
             },
           });
         },
-        {isolationLevel: 'Serializable'}
+        { isolationLevel: 'Serializable' },
       );
-      } catch (error: unknown) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError) {
-          if (error.code === 'P2002') {
-            throw new ConflictException('تم تسجيل هذا الطالب مسبقًا');
-          }
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException('تم تسجيل هذا الطالب مسبقًا');
         }
-        if (error instanceof ConflictException) throw error;
-        throw new InternalServerErrorException('تعذر إتمام طلب التسجيل');
       }
+      if (error instanceof ConflictException) throw error;
+      throw new InternalServerErrorException('تعذر إتمام طلب التسجيل');
     }
   }
+
+  async isStudentActive(studentId: string) {
+    const studentHalaqas = await this.prisma.enrollments.count({
+      where: { studentId: studentId },
+    });
+    if (studentHalaqas) return true;
+    return false;
+  }
+}
