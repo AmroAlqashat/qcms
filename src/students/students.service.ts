@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   UnprocessableEntityException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -17,6 +18,8 @@ import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
+import { editStudentProfile } from './dto/edit-student-profile.dto';
+import { ScopeType } from '@prisma/client';
 
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
@@ -50,6 +53,117 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
+
+  async editStudentProfile(
+    studentId: string,
+    dto: editStudentProfile,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    if (
+      scope === ScopeType.ASSIGNED_CLASS &&
+      !(await this.staffAssignedToStudent(studentId, actorId))
+    ) {
+      throw new ForbiddenException('you may not edit this student profile');
+    }
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const existingStudent = await tx.students.findUnique({
+            where: { id: studentId },
+            include: {
+              guardianLinks: {
+                where: { removedAt: null },
+                select: { guardianId: true },
+              },
+            },
+          });
+
+          if (!existingStudent) {
+            throw new NotFoundException('الطالب غير موجود');
+          }
+
+          const birthDate = dateOfBirthInAmman(dto.Students.dateOfBirth);
+          if (Number.isNaN(birthDate.getTime())) {
+            throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
+          }
+
+          const student = await tx.students.update({
+            where: { id: studentId },
+            data: {
+              fullName: dto.Students.fullName.trim(),
+              dateOfBirth: birthDate,
+              studentPhone: dto.Students.studentPhone?.trim() || null,
+              school: dto.Students.school?.trim() || null,
+              specialCaseNotes: dto.Students.specialCaseNotes?.trim() || null,
+            },
+          });
+
+          await tx.studentNatIds.update({
+            where: { id: existingStudent.studentNatId },
+            data:
+              dto.studentNatId.nationality === 'jordan'
+                ? {
+                    nationality: 'jordan',
+                    nationalId: dto.studentNatId.nationalId,
+                    passportNumber: null,
+                  }
+                : {
+                    nationality: dto.studentNatId.nationality,
+                    nationalId: null,
+                    passportNumber: dto.studentNatId.passportNumber,
+                  },
+          });
+          for (let i = 0; existingStudent.guardianLinks.length; i++) {
+            const guardianInfo = await tx.guardians.findUnique({
+              where: { id: existingStudent.guardianLinks[i].guardianId },
+              include: { studentLinks: { select: { studentId: true } } },
+            });
+            if (guardianInfo?.studentLinks.length === 1) {
+              await tx.guardians.update({
+                where: { id: existingStudent.guardianLinks[i].guardianId },
+                data: {
+                  fullName: dto.guardians[i].fullName,
+                  primaryPhone: dto.guardians[i].primaryPhone,
+                  secondaryPhone: dto.guardians[i].secondaryPhone,
+                },
+              });
+            } else {
+              await tx.guardians.create({
+                data: {
+                  fullName: dto.guardians[i].fullName,
+                  primaryPhone: dto.guardians[i].primaryPhone,
+                  secondaryPhone: dto.guardians[i].secondaryPhone,
+                },
+              });
+              if (
+                guardianInfo?.studentLinks.length !== undefined &&
+                guardianInfo?.studentLinks.length > 1
+              )
+                await tx.guardianStudentLinks.updateMany({
+                  where: {
+                    guardianId: existingStudent.guardianLinks[i].guardianId,
+                    studentId: studentId,
+                  },
+                  data: { removedAt: new Date() },
+                });
+            }
+          }
+          return student;
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    } catch (error: unknown) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('البيانات المدخلة مستخدمة مسبقًا');
+      }
+      throw error;
+    }
+  }
 
   async assignStudentToHalaqa(
     studentId: string,
@@ -379,6 +493,25 @@ export class StudentsService {
       where: { studentId: studentId },
     });
     if (studentHalaqas) return true;
+    return false;
+  }
+
+  async staffAssignedToStudent(
+    studentId: string,
+    actorId: string,
+  ): Promise<boolean> {
+    const studentHalaqas = await this.prisma.enrollments.findMany({
+      include: { halaqa: { select: { id: true, archivedAt: true } } },
+      where: { studentId, endedAt: null },
+    });
+
+    for (const studentHalaqa of studentHalaqas) {
+      const teacherassignedToStudent =
+        await this.prisma.staffClassAssignments.findFirst({
+          where: { staffId: actorId, halaqaId: studentHalaqa.id },
+        });
+      if (teacherassignedToStudent) return true;
+    }
     return false;
   }
 }

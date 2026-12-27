@@ -1,4 +1,12 @@
-import { Body, Controller, Get, HttpCode, Post, Render } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Render,
+} from '@nestjs/common';
 import { StudentsService } from './students.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { RegisterStudentDto } from './dto/register-student.dto';
@@ -6,6 +14,9 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { AssignStudentToHalaqa } from './dto/assign-student-to-halaqa.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { editStudentProfile } from './dto/edit-student-profile.dto';
+import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
+import { ScopeType } from '@prisma/client';
 
 @Controller('students')
 export class StudentController {
@@ -53,6 +64,25 @@ export class StudentController {
       dto.studentId,
       dto.halaqaId,
       actor.id,
+    );
+  }
+
+  @Post('edit-student-profile/:id')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'students',
+  })
+  async editStudentProfile(
+    @Body() dto: editStudentProfile,
+    @CurrentUser() actor: { id: string },
+    @Param('id') studentId: string,
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.studentsService.editStudentProfile(
+      studentId,
+      dto,
+      actor.id,
+      scope,
     );
   }
 }
