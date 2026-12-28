@@ -115,40 +115,30 @@ export class StudentsService {
                     passportNumber: dto.studentNatId.passportNumber,
                   },
           });
-          for (let i = 0; existingStudent.guardianLinks.length; i++) {
-            const guardianInfo = await tx.guardians.findUnique({
-              where: { id: existingStudent.guardianLinks[i].guardianId },
-              include: { studentLinks: { select: { studentId: true } } },
+          await tx.guardianStudentLinks.deleteMany({
+            where: { studentId: studentId },
+          });
+          for (const guardian of dto.guardians) {
+            let guardianExists = await tx.guardians.findFirst({
+              where: { primaryPhone: guardian.primaryPhone },
+              select: { id: true },
             });
-            if (guardianInfo?.studentLinks.length === 1) {
-              await tx.guardians.update({
-                where: { id: existingStudent.guardianLinks[i].guardianId },
+            if (!guardianExists) {
+              guardianExists = await tx.guardians.create({
                 data: {
-                  fullName: dto.guardians[i].fullName,
-                  primaryPhone: dto.guardians[i].primaryPhone,
-                  secondaryPhone: dto.guardians[i].secondaryPhone,
+                  fullName: guardian.fullName,
+                  primaryPhone: guardian.primaryPhone,
+                  secondaryPhone: guardian.secondaryPhone,
                 },
+                select: { id: true },
               });
-            } else {
-              await tx.guardians.create({
-                data: {
-                  fullName: dto.guardians[i].fullName,
-                  primaryPhone: dto.guardians[i].primaryPhone,
-                  secondaryPhone: dto.guardians[i].secondaryPhone,
-                },
-              });
-              if (
-                guardianInfo?.studentLinks.length !== undefined &&
-                guardianInfo?.studentLinks.length > 1
-              )
-                await tx.guardianStudentLinks.updateMany({
-                  where: {
-                    guardianId: existingStudent.guardianLinks[i].guardianId,
-                    studentId: studentId,
-                  },
-                  data: { removedAt: new Date() },
-                });
             }
+            await tx.guardianStudentLinks.create({
+              data: {
+                guardianId: guardianExists.id,
+                studentId: studentId,
+              },
+            });
           }
           return student;
         },
