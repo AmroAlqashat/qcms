@@ -10,5 +10,6 @@ import { EditHalaqaErrorFilter } from './filters/edit-halaqa-error.filter';
   imports: [PrismaModule, AuditModule, AuthorizationModule],
   controllers: [HalaqasController],
   providers: [HalaqasService, EditHalaqaErrorFilter],
+  exports: [HalaqasService],
 })
 export class HalaqasModule {}

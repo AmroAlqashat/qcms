@@ -1,0 +1,38 @@
+<section aria-labelledby="my-halaqas-title" class="space-y-6">
+  <header>
+    <p class="mb-2 text-xs font-bold text-[#287a73]">التعليم</p>
+    <h1 id="my-halaqas-title" class="text-2xl font-extrabold sm:text-3xl">حلقاتي</h1>
+    <p class="mt-2 max-w-2xl text-sm leading-7 text-slate-600">الحلقات المسندة إليك فقط.</p>
+  </header>
+
+  {{#if halaqas.length}}
+    <div class="grid gap-4 lg:grid-cols-2">
+      {{#each halaqas}}
+        <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-start gap-3">
+            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#f0faf9] text-[#287a73]" aria-hidden="true">{{> ui/icon name="users" class="h-6 w-6"}}</span>
+            <div class="min-w-0"><h2 class="break-words text-lg font-extrabold">{{name}}</h2><p class="mt-1 text-xs text-slate-500">الفصل {{term.termId}}</p></div>
+          </div>
+          <ul class="mt-4 space-y-2 text-sm text-slate-600">
+            {{#each meetingDays}}
+              <li class="flex items-center gap-2">{{> ui/icon name="calendar" class="h-4 w-4 text-[#287a73]"}}<span>{{label}}</span><bdi class="tabular-nums" dir="ltr">{{startTime}} – {{endTime}}</bdi></li>
+            {{/each}}
+          </ul>
+          <dl class="mb-4 mt-4 rounded-xl bg-slate-50 p-4">
+            <dt class="text-xs text-slate-500">الطلاب</dt>
+            <dd class="mt-1 text-xl font-bold tabular-nums">{{_count.enrollments}}</dd>
+          </dl>
+          <a href="/halaqas/{{id}}" aria-label="فتح {{name}}" class="mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] px-4 py-2 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
+            فتح الحلقة {{> ui/icon name="chevron" class="h-4 w-4"}}
+          </a>
+        </article>
+      {{/each}}
+    </div>
+  {{else}}
+    <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center sm:py-16">
+      <span class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f0faf9] text-[#287a73]" aria-hidden="true">{{> ui/icon name="users" class="h-7 w-7"}}</span>
+      <h2 class="text-lg font-bold">لم تُسند إليك حلقات بعد</h2>
+      <p class="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">تظهر هنا الحلقات التي تسندها إليك الإدارة.</p>
+    </div>
+  {{/if}}
+</section>

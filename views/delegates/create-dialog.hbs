@@ -13,11 +13,11 @@
           {{#each targets}}
             <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-1 py-2 hover:bg-slate-50">
               <input type="checkbox" name="targets" value="{{value}}" {{#if checked}}checked{{/if}} class="h-5 w-5 shrink-0 accent-[#287a73]">
-              <span class="min-w-0"><span class="block break-words text-sm font-semibold">{{name}}</span><span class="block text-xs text-slate-500">{{dateLabel}}</span></span>
+              <span class="min-w-0"><span class="block break-words text-sm font-semibold">{{name}}</span><span class="block text-xs text-slate-500">{{label}}</span></span>
             </label>
           {{/each}}
         {{else}}
-          <p class="py-2 text-sm text-slate-500">لا توجد أنشطة قادمة ضمن حلقاتك.</p>
+          <p class="py-2 text-sm text-slate-500">لا يوجد ما يمكن اختياره ضمن حلقاتك.</p>
         {{/if}}
       </fieldset>
     {{else}}

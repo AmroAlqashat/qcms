@@ -50,10 +50,22 @@
                   <dt class="text-xs font-bold text-[#1f7a4d]">حاضر ({{details.present.length}})</dt>
                   <dd class="mt-1 break-words leading-7">{{#each details.present}}{{this}}{{#unless @last}}، {{/unless}}{{else}}—{{/each}}</dd>
                 </div>
+                {{#if details.late.length}}
+                <div>
+                  <dt class="text-xs font-bold text-[#92600c]">متأخر ({{details.late.length}})</dt>
+                  <dd class="mt-1 break-words leading-7">{{#each details.late}}{{this}}{{#unless @last}}، {{/unless}}{{/each}}</dd>
+                </div>
+                {{/if}}
                 <div>
                   <dt class="text-xs font-bold text-red-700">غائب ({{details.absent.length}})</dt>
                   <dd class="mt-1 break-words leading-7">{{#each details.absent}}{{this}}{{#unless @last}}، {{/unless}}{{else}}—{{/each}}</dd>
                 </div>
+                {{#if details.excused.length}}
+                <div>
+                  <dt class="text-xs font-bold text-slate-600">معذور ({{details.excused.length}})</dt>
+                  <dd class="mt-1 break-words leading-7">{{#each details.excused}}{{this}}{{#unless @last}}، {{/unless}}{{/each}}</dd>
+                </div>
+                {{/if}}
               </dl>
             {{/if}}
           </li>
@@ -81,7 +93,7 @@
             <p class="mt-1 text-xs leading-6 text-slate-500">
               {{#if phone}}<bdi dir="ltr">{{phone}}</bdi> · {{/if}}{{#if isActive}}<bdi dir="ltr">{{username}}</bdi> · ينتهي {{expiresLabel}}{{else}}انتهى {{expiresLabel}}{{/if}}{{#if ../isCenterWide}} · منحه {{createdBy.fullName}}{{/if}}
             </p>
-            {{#if isActive}}<p class="text-xs leading-6 text-slate-600">{{#each activities}}{{this}}{{#unless @last}}، {{/unless}}{{/each}}</p>{{/if}}
+            {{#if isActive}}<p class="text-xs leading-6 text-slate-600">{{#each targets}}{{this}}{{#unless @last}}، {{/unless}}{{/each}}</p>{{/if}}
           </div>
           {{#if isActive}}{{#if ../permissions.canCancel}}
             <form action="/delegates/{{id}}/cancel" method="post" hx-post="/delegates/{{id}}/cancel" hx-swap="none" hx-disabled-elt="find button">

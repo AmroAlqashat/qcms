@@ -126,13 +126,21 @@ export class ArchiveService {
   }
 
   async list(actorId: string, type: string, search: string, page: number) {
-    const [allActivities, assignedActivities] = await Promise.all([
-      this.auth.hasPermission(actorId, 'activities', 'read', 'CENTER_WIDE'),
-      this.auth.hasPermission(actorId, 'activities', 'read', 'ASSIGNED_CLASS'),
-    ]);
+    const [allActivities, assignedActivities, allHalaqas, assignedHalaqas] =
+      await Promise.all([
+        this.auth.hasPermission(actorId, 'activities', 'read', 'CENTER_WIDE'),
+        this.auth.hasPermission(
+          actorId,
+          'activities',
+          'read',
+          'ASSIGNED_CLASS',
+        ),
+        this.auth.hasPermission(actorId, 'halaqas', 'read', 'CENTER_WIDE'),
+        this.auth.hasPermission(actorId, 'halaqas', 'read', 'ASSIGNED_CLASS'),
+      ]);
     const sources = [
       Prisma.sql`SELECT id,"termId" AS name,'terms' AS kind,"archivedAt",("archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",ARRAY[]::text[] AS "halaqaIds",NULL::text AS "halaqaName",id AS "termKey","termId" AS "termName",false AS "canOpen" FROM "Terms"`,
-      Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt",(h."archivedAt" IS NOT NULL) AS "directlyArchived",h.id AS "halaqaId",ARRAY[h.id]::text[] AS "halaqaIds",h.name AS "halaqaName",t.id AS "termKey",t."termId" AS "termName",false AS "canOpen" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId"`,
+      Prisma.sql`SELECT h.id,h.name,'halaqas' AS kind,COALESCE(h."archivedAt",t."archivedAt") AS "archivedAt",(h."archivedAt" IS NOT NULL) AS "directlyArchived",h.id AS "halaqaId",ARRAY[h.id]::text[] AS "halaqaIds",h.name AS "halaqaName",t.id AS "termKey",t."termId" AS "termName",(${allHalaqas} OR (${assignedHalaqas} AND EXISTS(SELECT 1 FROM "StaffClassAssignments" s WHERE s."halaqaId"=h.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL))) AS "canOpen" FROM "Halaqas" h JOIN "Terms" t ON t.id=h."termId"`,
       Prisma.sql`SELECT a.id,a.name,'activities' AS kind,COALESCE(a."archivedAt",CASE WHEN COUNT(h.id)>0 AND BOOL_AND(h."archivedAt" IS NOT NULL) THEN MAX(h."archivedAt") END) AS "archivedAt",(a."archivedAt" IS NOT NULL) AS "directlyArchived",NULL::text AS "halaqaId",COALESCE(array_agg(DISTINCT h.id) FILTER (WHERE h.id IS NOT NULL),ARRAY[]::text[]) AS "halaqaIds",NULL::text AS "halaqaName",NULL::text AS "termKey",NULL::text AS "termName",(${allActivities} OR (${assignedActivities} AND (EXISTS(SELECT 1 FROM "HalaqaActivities" assignedHa JOIN "StaffClassAssignments" s ON s."halaqaId"=assignedHa."halaqaId" WHERE assignedHa."activityId"=a.id AND s."staffId"=${actorId} AND s."endedAt" IS NULL) OR EXISTS(SELECT 1 FROM "StaffActivityAssignments" sa WHERE sa."activityId"=a.id AND sa."staffId"=${actorId} AND sa."endedAt" IS NULL)))) AS "canOpen" FROM "Activities" a LEFT JOIN "HalaqaActivities" ha ON ha."activityId"=a.id LEFT JOIN "Halaqas" h ON h.id=ha."halaqaId" GROUP BY a.id,a.name,a."archivedAt"`,
     ];
     const rows = await this.db.$queryRaw<

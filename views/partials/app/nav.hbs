@@ -6,8 +6,17 @@
     {{> ui/icon name="calendar"}}الفصول والحلقات
   </a>
   {{/if}}
-  {{#if navigationPermissions.canViewActivities}}
+  {{#if navigationPermissions.canViewMyHalaqas}}
   {{#unless navigationPermissions.canViewTerms}}
+  <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">التعليم</p>
+  {{/unless}}
+  <a href="/halaqas" {{#if (eq activeNav "halaqas")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "halaqas")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="users"}}حلقاتي
+  </a>
+  {{/if}}
+  {{#if navigationPermissions.canViewActivities}}
+  {{#unless (or navigationPermissions.canViewTerms navigationPermissions.canViewMyHalaqas)}}
   <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">التعليم</p>
   {{/unless}}
   <a href="/activities" {{#if (eq activeNav "activities")}}aria-current="page"{{/if}}

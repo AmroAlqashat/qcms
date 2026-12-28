@@ -1,5 +1,6 @@
 import { ActivityAttendanceDto } from '../activities/dto/activity-roster.dto';
 import type { PermissionAccess } from '../authorization/decorators/permissions-access.decorator';
+import { HalaqaAttendanceDto } from '../halaqas/dto/halaqa-attendance.dto';
 
 type DelegateAction = {
   arabicName: string;
@@ -29,6 +30,22 @@ export const delegateActions = {
     },
     pagePermissions: [
       { permission_resource: 'activities', permission_action: 'read' },
+    ],
+  },
+  HALAQA_ATTENDANCE: {
+    arabicName: 'تسجيل حضور الحلقة',
+    method: 'POST',
+    path: '/halaqas/:id/attendance',
+    page: '/halaqas/:id/attendance',
+    target: 'halaqaId',
+    dto: HalaqaAttendanceDto,
+    permission: {
+      permission_resource: 'halaqa_attendance',
+      permission_action: 'create',
+    },
+    pagePermissions: [
+      { permission_resource: 'halaqas', permission_action: 'read' },
+      { permission_resource: 'halaqa_attendance', permission_action: 'read' },
     ],
   },
 } satisfies Record<string, DelegateAction>;

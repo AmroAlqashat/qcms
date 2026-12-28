@@ -61,7 +61,9 @@ export class DelegatesController {
         ...delegate,
         isActive: !!delegate.username && delegate.accessExpiresAt > new Date(),
         expiresLabel: dateTimeLabel(delegate.accessExpiresAt),
-        activities: delegatePermissions.map(({ activity }) => activity?.name),
+        targets: delegatePermissions.map(
+          ({ activity, halaqa }) => activity?.name ?? halaqa?.name,
+        ),
       })),
       requests: requests.map((request) => ({
         ...request,
@@ -179,7 +181,10 @@ export class DelegatesController {
       req.session.delegateId!,
     );
     if (delegate.name && delegate.phone)
-      return res.redirect(303, '/activities');
+      return res.redirect(
+        303,
+        await this.delegatesService.getHomePath(req.session.delegateId!),
+      );
 
     return res.render('delegates/complete-profile-page', {
       title: 'استكمال البيانات',

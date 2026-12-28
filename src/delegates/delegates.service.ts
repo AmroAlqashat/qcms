@@ -20,7 +20,11 @@ import {
   DelegateRequestStatus,
   Prisma,
   ScopeType,
+  StudentHalaqaAttendance,
 } from '../prisma/generated/client';
+import type { HalaqaAttendanceDto } from '../halaqas/dto/halaqa-attendance.dto';
+import { HalaqasService } from '../halaqas/halaqas.service';
+import { sessionDayLabel } from '../halaqas/helpers/session-day';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { generateTempPassword } from '../staff/helpers/generate-temp-password.util';
@@ -31,6 +35,7 @@ import {
   findDelegateAction,
 } from './delegate-actions';
 import { CompleteDelegateProfileDto } from './dto/complete-delegate-profile.dto';
+import { dateTimeLabel } from './helpers/delegate-view';
 
 @Injectable()
 export class DelegatesService implements OnModuleInit, OnModuleDestroy {
@@ -41,6 +46,7 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly authorization: AuthorizationService,
     private readonly activitiesService: ActivitiesService,
+    private readonly halaqasService: HalaqasService,
     private readonly settingsService: SettingsService,
   ) {}
 
@@ -80,17 +86,26 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
         'تم حفظ بياناتك مسبقًا أو انتهت صلاحية الوصول. أعد تسجيل الدخول',
       );
 
-    return '/activities';
+    return this.getHomePath(delegateId);
+  }
+
+  // A delegate may have only halaqas, and then can't open the activities.
+  async getHomePath(delegateId: string) {
+    const hasActivities = await this.prisma.delegatePermissions.findFirst({
+      where: { delegateId, activityId: { not: null } },
+      select: { id: true },
+    });
+    return hasActivities ? '/activities' : '/halaqas';
   }
 
   // What this staff member can give: the delegate actions they have every
-  // permission for, on the activities they can reach themselves.
+  // permission for, on the activities and halaqas they can reach themselves.
   async getGivableActions(actorId: string) {
     const permissionKeys = await this.authorization.getPermissionKeys(actorId);
     const givable: {
       key: DelegateActionKey;
       arabicName: string;
-      targets: { id: string; name: string; date: Date }[];
+      targets: { id: string; name: string; label: string }[];
     }[] = [];
 
     for (const key of delegateActionKeys) {
@@ -105,22 +120,50 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
       });
       if (scopes.includes(null)) continue;
 
-      const activities = await this.activitiesService.getActivities(
-        actorId,
-        scopes.includes(ScopeType.ASSIGNED_CLASS)
-          ? ScopeType.ASSIGNED_CLASS
-          : ScopeType.CENTER_WIDE,
-      );
+      const scope = scopes.includes(ScopeType.ASSIGNED_CLASS)
+        ? ScopeType.ASSIGNED_CLASS
+        : ScopeType.CENTER_WIDE;
       givable.push({
         key,
         arabicName,
-        targets: activities.filter(
-          ({ date }) => date > new Date() || isActivityDay(date),
-        ),
+        targets: await this.getTargets(key, actorId, scope),
       });
     }
 
     return givable;
+  }
+
+  private async getTargets(
+    key: DelegateActionKey,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    switch (key) {
+      case 'ACTIVITY_ATTENDANCE': {
+        const activities = await this.activitiesService.getActivities(
+          actorId,
+          scope,
+        );
+        return activities
+          .filter(({ date }) => date > new Date() || isActivityDay(date))
+          .map(({ id, name, date }) => ({
+            id,
+            name,
+            label: dateTimeLabel(date),
+          }));
+      }
+      case 'HALAQA_ATTENDANCE': {
+        const halaqas = await this.halaqasService.getHalaqaOptions(
+          actorId,
+          scope,
+        );
+        return halaqas.map(({ id, name, term }) => ({
+          id,
+          name,
+          label: `الفصل ${term.termId}`,
+        }));
+      }
+    }
   }
 
   async createDelegate(actorId: string, targets: string[]) {
@@ -133,7 +176,7 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
     const chosen = [...new Set(targets)];
     if (chosen.some((choice) => !allowed.has(choice)))
       throw new ForbiddenException(
-        'لا يمكنك منح إجراء أو نشاط لا تملك صلاحية عليه',
+        'لا يمكنك منح إجراء أو عنصر لا تملك صلاحية عليه',
       );
 
     const username = `helper-${randomBytes(4).toString('hex')}`;
@@ -206,8 +249,11 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
         accessExpiresAt: true,
         createdBy: { select: { fullName: true } },
         delegatePermissions: {
-          distinct: ['activityId'],
-          select: { activity: { select: { name: true } } },
+          distinct: ['activityId', 'halaqaId'],
+          select: {
+            activity: { select: { name: true } },
+            halaqa: { select: { name: true } },
+          },
         },
       },
     });
@@ -377,6 +423,14 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
           request.body as unknown as ActivityAttendanceDto,
           request.sentAt,
         );
+      case 'HALAQA_ATTENDANCE':
+        return this.halaqasService.takeAttendance(
+          request.targetId,
+          request.actorId,
+          request.scope,
+          request.body as unknown as HalaqaAttendanceDto,
+          request.sentAt,
+        );
     }
   }
 
@@ -413,6 +467,34 @@ export class DelegatesService implements OnModuleInit, OnModuleDestroy {
           target: activity?.name ?? 'نشاط محذوف',
           present: names(true),
           absent: names(false),
+        };
+      }
+      case 'HALAQA_ATTENDANCE': {
+        const { date, students } = body as unknown as HalaqaAttendanceDto;
+        const halaqa = await this.prisma.halaqas.findUnique({
+          where: { id: found.targetId },
+          select: {
+            name: true,
+            enrollments: {
+              where: { id: { in: students.map((s) => s.enrollmentId) } },
+              select: { id: true, student: { select: { fullName: true } } },
+            },
+          },
+        });
+        const names = (status: StudentHalaqaAttendance) =>
+          (halaqa?.enrollments ?? [])
+            .filter(({ id }) =>
+              students.some(
+                (s) => s.enrollmentId === id && s.status === status,
+              ),
+            )
+            .map(({ student }) => student.fullName);
+        return {
+          target: `${halaqa?.name ?? 'حلقة محذوفة'} · ${sessionDayLabel(new Date(date))}`,
+          present: names('PRESENT'),
+          late: names('LATE'),
+          absent: names('ABSENT'),
+          excused: names('EXCUSED'),
         };
       }
     }

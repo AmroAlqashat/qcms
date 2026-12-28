@@ -9,7 +9,7 @@
 {{#each rows}}
 <li class="py-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div><small class="font-semibold text-[#287a73]">{{label}}</small><h2 class="font-bold">{{#if canOpen}}<a class="underline" href="/activities/{{id}}">{{name}}</a>{{else}}{{name}}{{/if}}</h2></div>
+    <div><small class="font-semibold text-[#287a73]">{{label}}</small><h2 class="font-bold">{{#if canOpen}}<a class="underline" href="/{{kind}}/{{id}}">{{name}}</a>{{else}}{{name}}{{/if}}</h2></div>
     <div class="flex items-center gap-3">{{#unless groupOnly}}<span class="text-sm text-slate-600">{{date}}</span>{{/unless}}{{#if canRestore}}<form method="post" action="/archive/restore/{{id}}">{{> ui/csrf}}<input type="hidden" name="kind" value="{{kind}}"><button type="submit" class="inline-flex min-h-10 items-center rounded-xl border border-[#216c65] px-4 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9]">استعادة</button></form>{{/if}}</div>
   </div>
   {{#if children.length}}
@@ -20,7 +20,7 @@
       {{#each children}}
       <li class="py-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div><small class="font-semibold text-[#287a73]">{{label}}</small><h3 class="font-bold">{{name}}</h3></div>
+          <div><small class="font-semibold text-[#287a73]">{{label}}</small><h3 class="font-bold">{{#if canOpen}}<a class="underline" href="/halaqas/{{id}}">{{name}}</a>{{else}}{{name}}{{/if}}</h3></div>
           <div class="flex items-center gap-3"><span class="text-sm text-slate-600">{{date}}</span>{{#if canRestore}}<form method="post" action="/archive/restore/{{id}}">{{> ui/csrf}}<input type="hidden" name="kind" value="{{kind}}"><button type="submit" class="inline-flex min-h-10 items-center rounded-xl border border-[#216c65] px-4 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9]">استعادة</button></form>{{/if}}</div>
         </div>
         {{#if children.length}}

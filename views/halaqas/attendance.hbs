@@ -1,0 +1,107 @@
+<section aria-labelledby="attendance-title" class="mx-auto max-w-5xl space-y-5">
+  <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2" href="/halaqas/{{halaqa.id}}">
+    {{> ui/icon name="arrow" class="h-4 w-4"}}العودة إلى {{halaqa.name}}
+  </a>
+
+  <header class="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <div class="min-w-0">
+      <p class="text-sm font-bold text-[#287a73]">تسجيل الحضور</p>
+      <h1 id="attendance-title" class="mt-2 break-words text-2xl font-extrabold">{{halaqa.name}}</h1>
+    </div>
+    <form method="get" action="/halaqas/{{halaqa.id}}/attendance" class="flex flex-wrap items-end gap-2">
+      <label class="text-xs font-semibold text-slate-600">يوم اللقاء
+        <input type="date" name="date" value="{{date}}" max="{{today}}" required class="mt-1 block min-h-11 rounded-xl border border-[#a8dfdc] bg-[#f0faf9] px-3 text-sm tabular-nums">
+      </label>
+      <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">عرض</button>
+      {{#unless currentUser.isDelegate}}<a href="/halaqas/{{halaqa.id}}/attendance/summary{{#if archived}}?to={{date}}{{/if}}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">ملخص الحضور</a>{{/unless}}
+    </form>
+  </header>
+
+  {{#if requestSent}}{{> ui/alert message="أُرسل الحضور إلى المعلم. لن يُحفظ قبل موافقته."}}{{/if}}
+  {{#if archived}}
+    {{> ui/alert message="الحلقة مؤرشفة، للقراءة فقط. لا يمكن تسجيل الحضور أو تعديله."}}
+  {{else if isSaved}}
+    {{#if canEdit}}{{> ui/alert message="سُجّل حضور هذا اليوم. يمكنك تعديل حالة أي طالب."}}{{else}}{{> ui/alert message="سُجّل حضور هذا اليوم."}}{{/if}}
+  {{else if isFuture}}
+    {{> ui/alert message="لا يمكن تسجيل حضور يوم لم يأتِ بعد." warning=true}}
+  {{else}}{{#unless meetsOnDate}}
+    {{> ui/alert message="اخترت يومًا لا تلتقي فيه الحلقة. اختر يوم لقاء لتسجيل الحضور." warning=true}}
+  {{/unless}}{{/if}}
+
+  {{#if (or isSaved meetsOnDate)}}
+    <section aria-labelledby="students-title" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div class="mb-4 flex items-center gap-2">
+        <h2 id="students-title" class="text-lg font-extrabold">الطلاب</h2>
+        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-slate-600">{{halaqa.enrollments.length}}</span>
+      </div>
+      <form method="post" action="/halaqas/{{halaqa.id}}/attendance{{#if canEdit}}/edit{{/if}}">
+        {{> ui/csrf}}
+        <input type="hidden" name="date" value="{{date}}">
+        {{#if canTake}}{{#if halaqa.enrollments.length}}
+          <p class="mb-3 flex items-start gap-2 rounded-xl bg-[#f0faf9] p-3 text-sm leading-7 text-[#195954]">
+            {{> ui/icon name="info" class="mt-1 h-4 w-4 shrink-0"}}اختر حالة كل طالب. لا يُختار شيء مسبقًا.
+          </p>
+        {{/if}}{{/if}}
+        <ul class="divide-y divide-slate-100">
+          {{#each halaqa.enrollments}}
+            <li class="flex min-h-14 flex-wrap items-center justify-between gap-3 px-2 py-2">
+              <span class="flex min-w-0 items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f0faf9] text-[#287a73]" aria-hidden="true">{{> ui/icon name="user" class="h-4 w-4"}}</span>
+                <span class="min-w-0 break-words font-semibold">{{student.fullName}}</span>
+              </span>
+              {{#if ../canTake}}
+                <input type="hidden" name="students[{{@index}}][enrollmentId]" value="{{id}}">
+                <fieldset class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+                  <legend class="sr-only">حالة {{student.fullName}}</legend>
+                  <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@index}}][status]" value="PRESENT" required>حاضر</label>
+                  <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@index}}][status]" value="LATE">متأخر</label>
+                  <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@index}}][status]" value="ABSENT">غائب</label>
+                  <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@index}}][status]" value="EXCUSED">معذور</label>
+                </fieldset>
+              {{else if ../canEdit}}
+                {{#each halaqaAttendances}}
+                  <input type="hidden" name="students[{{@../index}}][enrollmentId]" value="{{../id}}">
+                  <fieldset class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+                    <legend class="sr-only">حالة {{../student.fullName}}</legend>
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@../index}}][status]" value="PRESENT" {{#if (eq status "PRESENT")}}checked{{/if}} required>حاضر</label>
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@../index}}][status]" value="LATE" {{#if (eq status "LATE")}}checked{{/if}}>متأخر</label>
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@../index}}][status]" value="ABSENT" {{#if (eq status "ABSENT")}}checked{{/if}}>غائب</label>
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2"><input class="h-5 w-5 accent-[#287a73]" type="radio" name="students[{{@../index}}][status]" value="EXCUSED" {{#if (eq status "EXCUSED")}}checked{{/if}}>معذور</label>
+                  </fieldset>
+                {{else}}
+                  <span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">لم يُسجّل الحضور</span>
+                {{/each}}
+              {{else}}
+                {{#each halaqaAttendances}}
+                  {{#if (eq status "PRESENT")}}
+                    <span class="shrink-0 rounded-full bg-[#e7f6ef] px-3 py-1 text-xs font-bold text-[#1f7a4d]">حاضر</span>
+                  {{else if (eq status "LATE")}}
+                    <span class="shrink-0 rounded-full bg-[#fff4e0] px-3 py-1 text-xs font-bold text-[#92600c]">متأخر</span>
+                  {{else if (eq status "ABSENT")}}
+                    <span class="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700">غائب</span>
+                  {{else}}
+                    <span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">معذور</span>
+                  {{/if}}
+                {{else}}
+                  <span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">لم يُسجّل الحضور</span>
+                {{/each}}
+              {{/if}}
+            </li>
+          {{else}}
+            <li class="flex flex-col items-center gap-2 py-8 text-center text-sm text-slate-500">
+              <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400" aria-hidden="true">{{> ui/icon name="users"}}</span>
+              لا يوجد طلاب في هذه الحلقة بعد.
+            </li>
+          {{/each}}
+        </ul>
+        {{#if canTake}}{{#if halaqa.enrollments.length}}<div class="mt-4">{{#if currentUser.isDelegate}}{{> ui/submit label="إرسال الحضور للمعلم"}}{{else}}{{> ui/submit label="حفظ الحضور"}}{{/if}}</div>{{/if}}{{/if}}
+        {{#if canEdit}}<div class="mt-4">{{> ui/submit label="حفظ التعديل"}}</div>{{/if}}
+      </form>
+    </section>
+  {{else}}
+    <section class="rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center">
+      <h2 class="text-lg font-bold">لا يوجد لقاء في هذا اليوم</h2>
+      <p class="mt-2 text-sm leading-7 text-slate-500">أيام لقاء الحلقة: {{#each halaqa.meetingDays}}{{label}}{{#unless @last}}، {{/unless}}{{/each}}.</p>
+    </section>
+  {{/if}}
+</section>

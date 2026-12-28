@@ -14,10 +14,10 @@ export function givableActionsView(
 ) {
   return actions.map(({ key, arabicName, targets }) => ({
     arabicName,
-    targets: targets.map(({ id, name, date }) => ({
+    targets: targets.map(({ id, name, label }) => ({
       value: `${key}:${id}`,
       name,
-      dateLabel: dateTimeLabel(date),
+      label,
       checked: chosen.includes(`${key}:${id}`),
     })),
   }));

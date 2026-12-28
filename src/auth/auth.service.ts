@@ -15,6 +15,7 @@ import * as argon2 from 'argon2';
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
+import { DelegatesService } from '../delegates/delegates.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangeOnboardingPasswordDto } from './dto/change-onboarding-password.dto';
 import { CompleteOnboardingProfileDto } from './dto/complete-onboarding-profile.dto';
@@ -32,6 +33,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly delegatesService: DelegatesService,
   ) {}
 
   async signIn(signInDto: SignInDto, request: Request) {
@@ -123,7 +125,7 @@ export class AuthService {
 
     await saveSession(request);
     return delegate.name && delegate.phone
-      ? '/activities'
+      ? this.delegatesService.getHomePath(delegate.id)
       : '/delegates/complete-profile';
   }
 
