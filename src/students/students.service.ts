@@ -4,20 +4,22 @@ import {
   InternalServerErrorException,
   UnprocessableEntityException,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
 import {
   AuditAction,
+  AuditTarget,
   BuiltInFormPurpose,
   Prisma,
   ScopeType,
 } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { SettingsService } from '../settings/settings.service';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
 import { RegisterStudentDto } from './dto/register-student.dto';
+import { GuardianDto } from './dto/guardian.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 
@@ -54,122 +56,161 @@ export class StudentsService {
     private readonly settingsService: SettingsService,
   ) {}
 
+  // A teacher reaches only the students who are in their halaqas now.
+  private visibility(actorId: string, scope: ScopeType) {
+    return scope === ScopeType.CENTER_WIDE
+      ? {}
+      : {
+          enrollments: {
+            some: {
+              endedAt: null,
+              halaqa: {
+                archivedAt: null,
+                staffAssignments: {
+                  some: { staffId: actorId, endedAt: null },
+                },
+              },
+            },
+          },
+        };
+  }
+
   async editStudentProfile(
     studentId: string,
     dto: editStudentProfile,
     actorId: string,
     scope: ScopeType,
   ) {
-    if (
-      scope === ScopeType.ASSIGNED_CLASS &&
-      !(await this.staffAssignedToStudent(studentId, actorId))
-    ) {
-      throw new ForbiddenException('you may not edit this student profile');
-    }
+    const { nationality, nationalId, passportNumber } = dto.studentNatId;
+    const isJordanian = nationality === 'jordan';
+    const birthDate = dateOfBirthInAmman(dto.Students.dateOfBirth);
+    if (Number.isNaN(birthDate.getTime()))
+      throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
 
-    try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const existingStudent = await tx.students.findUnique({
-            where: { id: studentId },
-            include: {
-              guardianLinks: {
-                where: { removedAt: null },
-                select: { guardianId: true },
-              },
+    await this.changeStudent(studentId, actorId, scope, async (tx) => {
+      await tx.students.update({
+        where: { id: studentId },
+        data: {
+          fullName: dto.Students.fullName.trim(),
+          dateOfBirth: birthDate,
+          studentPhone: dto.Students.studentPhone?.trim() || null,
+          school: dto.Students.school?.trim() || null,
+          studentNat: {
+            update: {
+              nationality,
+              nationalId: isJordanian ? nationalId : null,
+              passportNumber: isJordanian ? null : passportNumber,
             },
-          });
-
-          if (!existingStudent) {
-            throw new NotFoundException('الطالب غير موجود');
-          }
-
-          const birthDate = dateOfBirthInAmman(dto.Students.dateOfBirth);
-          if (Number.isNaN(birthDate.getTime())) {
-            throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
-          }
-
-          const student = await tx.students.update({
-            where: { id: studentId },
-            data: {
-              fullName: dto.Students.fullName.trim(),
-              dateOfBirth: birthDate,
-              studentPhone: dto.Students.studentPhone?.trim() || null,
-              school: dto.Students.school?.trim() || null,
-              specialCaseNotes: dto.Students.specialCaseNotes?.trim() || null,
-            },
-          });
-
-          await tx.studentNatIds.update({
-            where: { id: existingStudent.studentNatId },
-            data:
-              dto.studentNatId.nationality === 'jordan'
-                ? {
-                    nationality: 'jordan',
-                    nationalId: dto.studentNatId.nationalId,
-                    passportNumber: null,
-                  }
-                : {
-                    nationality: dto.studentNatId.nationality,
-                    nationalId: null,
-                    passportNumber: dto.studentNatId.passportNumber,
-                  },
-          });
-          await tx.guardianStudentLinks.deleteMany({
-            where: { studentId: studentId },
-          });
-          for (const guardian of dto.guardians) {
-            let guardianExists = await tx.guardians.findFirst({
-              where: { primaryPhone: guardian.primaryPhone },
-              select: { id: true },
-            });
-            if (!guardianExists) {
-              guardianExists = await tx.guardians.create({
-                data: {
-                  fullName: guardian.fullName,
-                  primaryPhone: guardian.primaryPhone,
-                  secondaryPhone: guardian.secondaryPhone,
-                },
-                select: { id: true },
-              });
-            }
-            await tx.guardianStudentLinks.create({
-              data: {
-                guardianId: guardianExists.id,
-                studentId: studentId,
-              },
-            });
-          }
-          return student;
+          },
         },
-        { isolationLevel: 'Serializable' },
-      );
-    } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException('البيانات المدخلة مستخدمة مسبقًا');
-      }
-      throw error;
-    }
+      });
+    });
   }
 
-  async assignStudentToHalaqa(
+  async updateSpecialCaseNotes(
     studentId: string,
-    halaqaId: string,
+    specialCaseNotes: string,
     actorId: string,
+    scope: ScopeType,
   ) {
-    try {
-      return await this.prisma.$transaction(
+    await this.changeStudent(studentId, actorId, scope, async (tx) => {
+      await tx.students.update({
+        where: { id: studentId },
+        data: { specialCaseNotes: specialCaseNotes.trim() || null },
+      });
+    });
+  }
+
+  async addGuardian(
+    studentId: string,
+    dto: GuardianDto,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.changeStudent(studentId, actorId, scope, async (tx) => {
+      // The same phone is the same person: link them, don't add them twice.
+      const guardian =
+        (await tx.guardians.findFirst({
+          where: { primaryPhone: dto.primaryPhone },
+          select: { id: true },
+        })) ??
+        (await tx.guardians.create({ data: { ...dto }, select: { id: true } }));
+
+      const link = { studentId, guardianId: guardian.id };
+      if (await tx.guardianStudentLinks.findFirst({ where: link }))
+        throw new ConflictException('ولي الأمر مضاف لهذا الطالب مسبقًا');
+      await tx.guardianStudentLinks.create({ data: link });
+    });
+  }
+
+  // Siblings share the guardian, so the change shows for all of them.
+  async updateGuardian(
+    studentId: string,
+    guardianId: string,
+    dto: GuardianDto,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.changeStudent(studentId, actorId, scope, async (tx) => {
+      const link = await tx.guardianStudentLinks.findFirst({
+        where: { studentId, guardianId },
+        select: { id: true },
+      });
+      if (!link) throw new NotFoundException('ولي الأمر غير موجود');
+
+      const samePhone = await tx.guardians.findFirst({
+        where: { primaryPhone: dto.primaryPhone, id: { not: guardianId } },
+        select: { id: true },
+      });
+      if (samePhone)
+        throw new ConflictException('رقم الهاتف مسجل لولي أمر آخر');
+
+      await tx.guardians.update({
+        where: { id: guardianId },
+        data: {
+          fullName: dto.fullName,
+          primaryPhone: dto.primaryPhone,
+          secondaryPhone: dto.secondaryPhone ?? null,
+        },
+      });
+    });
+  }
+
+  async removeGuardian(
+    studentId: string,
+    guardianId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.changeStudent(studentId, actorId, scope, async (tx) => {
+      const removed = await tx.guardianStudentLinks.deleteMany({
+        where: { studentId, guardianId },
+      });
+      if (!removed.count) throw new NotFoundException('ولي الأمر غير موجود');
+    });
+  }
+
+  // Every change to a student: check access, save, and log who did it.
+  private async changeStudent(
+    studentId: string,
+    actorId: string,
+    scope: ScopeType,
+    change: (tx: Prisma.TransactionClient) => Promise<void>,
+  ) {
+    await this.prisma
+      .$transaction(
         async (tx) => {
-          await tx.enrollments.create({
-            data: { studentId, halaqaId },
+          const student = await tx.students.findFirst({
+            where: { id: studentId, ...this.visibility(actorId, scope) },
+            select: { id: true },
           });
+          if (!student) throw new NotFoundException('الطالب غير موجود');
+
+          await change(tx);
           await tx.auditEvents.create({
             data: {
-              actionType: AuditAction.STUDENT_ASSIGNED,
-              targetType: 'STUDENT',
+              actionType: AuditAction.STUDENT_UPDATED,
+              targetType: AuditTarget.STUDENT,
               targetId: studentId,
               actorId,
               isSuccess: true,
@@ -177,21 +218,74 @@ export class StudentsService {
           });
         },
         { isolationLevel: 'Serializable' },
-      );
-    } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2034') {
-          throw new ConflictException('حدث تعارض أثناء الحفظ، حاول مرة أخرى');
-        }
-        if (error.code === 'P2002') {
-          throw new ConflictException('الطالب مسجل في هذه الحلقة مسبقًا');
-        }
-        if (error.code === 'P2003' || error.code === 'P2025') {
-          throw new NotFoundException('الطالب أو الحلقة غير موجودة');
-        }
-      }
-      throw new InternalServerErrorException('تعذر إسناد الطالب إلى الحلقة');
-    }
+      )
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        )
+          throw new ConflictException('رقم الهوية مسجل لطالب آخر');
+        rethrowWriteConflict(error);
+      });
+  }
+
+  async assignStudentToHalaqa(
+    studentId: string,
+    halaqaId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          const halaqa = await tx.halaqas.findFirst({
+            where: {
+              id: halaqaId,
+              archivedAt: null,
+              ...(scope === ScopeType.CENTER_WIDE
+                ? {}
+                : {
+                    staffAssignments: {
+                      some: { staffId: actorId, endedAt: null },
+                    },
+                  }),
+            },
+            select: { id: true },
+          });
+          if (!halaqa)
+            throw new NotFoundException('الحلقة غير موجودة أو مؤرشفة');
+
+          const student = await tx.students.findUnique({
+            where: { id: studentId },
+            select: {
+              enrollments: {
+                where: { halaqaId, endedAt: null },
+                select: { id: true },
+              },
+            },
+          });
+          if (!student) throw new NotFoundException('الطالب غير موجود');
+          if (student.enrollments.length)
+            throw new ConflictException('الطالب مسجل في هذه الحلقة مسبقًا');
+
+          // A returning student gets a new row; the ended one is kept.
+          const enrollment = await tx.enrollments.create({
+            data: { studentId, halaqaId },
+            select: { id: true },
+          });
+          await tx.auditEvents.create({
+            data: {
+              actionType: AuditAction.STUDENT_ASSIGNED,
+              targetType: AuditTarget.ENROLLMENT,
+              targetId: enrollment.id,
+              actorId,
+              isSuccess: true,
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   // Match any timestamp on the submitted birth-date calendar day.
@@ -217,7 +311,6 @@ export class StudentsService {
       select: {
         fullName: true,
         guardianLinks: {
-          where: { removedAt: null },
           select: {
             guardian: {
               select: {
@@ -483,25 +576,6 @@ export class StudentsService {
       where: { studentId: studentId },
     });
     if (studentHalaqas) return true;
-    return false;
-  }
-
-  async staffAssignedToStudent(
-    studentId: string,
-    actorId: string,
-  ): Promise<boolean> {
-    const studentHalaqas = await this.prisma.enrollments.findMany({
-      include: { halaqa: { select: { id: true, archivedAt: true } } },
-      where: { studentId, endedAt: null },
-    });
-
-    for (const studentHalaqa of studentHalaqas) {
-      const teacherassignedToStudent =
-        await this.prisma.staffClassAssignments.findFirst({
-          where: { staffId: actorId, halaqaId: studentHalaqa.id },
-        });
-      if (teacherassignedToStudent) return true;
-    }
     return false;
   }
 }

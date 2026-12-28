@@ -14,6 +14,8 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { AssignStudentToHalaqa } from './dto/assign-student-to-halaqa.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { GuardianDto } from './dto/guardian.dto';
+import { SpecialCaseNotesDto } from './dto/special-case-notes.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { ScopeType } from '../prisma/generated/client';
@@ -59,11 +61,13 @@ export class StudentController {
   async assignStudentToHalaqa(
     @Body() dto: AssignStudentToHalaqa,
     @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
   ) {
     await this.studentsService.assignStudentToHalaqa(
       dto.studentId,
       dto.halaqaId,
       actor.id,
+      scope,
     );
   }
 
@@ -81,6 +85,79 @@ export class StudentController {
     await this.studentsService.editStudentProfile(
       studentId,
       dto,
+      actor.id,
+      scope,
+    );
+  }
+
+  @Post(':id/special-case-notes')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'special_case_notes',
+  })
+  async updateSpecialCaseNotes(
+    @Param('id') studentId: string,
+    @Body() dto: SpecialCaseNotesDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.studentsService.updateSpecialCaseNotes(
+      studentId,
+      dto.specialCaseNotes,
+      actor.id,
+      scope,
+    );
+  }
+
+  @Post(':id/guardians')
+  @Permission({
+    permission_action: 'create',
+    permission_resource: 'guardian_student_links',
+  })
+  async addGuardian(
+    @Param('id') studentId: string,
+    @Body() dto: GuardianDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.studentsService.addGuardian(studentId, dto, actor.id, scope);
+  }
+
+  @Post(':id/guardians/:guardianId/edit')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'guardians',
+  })
+  async updateGuardian(
+    @Param('id') studentId: string,
+    @Param('guardianId') guardianId: string,
+    @Body() dto: GuardianDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.studentsService.updateGuardian(
+      studentId,
+      guardianId,
+      dto,
+      actor.id,
+      scope,
+    );
+  }
+
+  @Post(':id/guardians/:guardianId/delete')
+  @Permission({
+    permission_action: 'delete',
+    permission_resource: 'guardian_student_links',
+  })
+  async removeGuardian(
+    @Param('id') studentId: string,
+    @Param('guardianId') guardianId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.studentsService.removeGuardian(
+      studentId,
+      guardianId,
       actor.id,
       scope,
     );

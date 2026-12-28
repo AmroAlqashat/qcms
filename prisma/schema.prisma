@@ -311,8 +311,6 @@ model GuardianStudentLinks {
   id          String    @id @default(uuid())
   guardianId  String
   studentId   String
-  removedAt   DateTime?
-  removedById String?
   guardian    Guardians @relation(fields: [guardianId], references: [id])
   student     Students  @relation(fields: [studentId], references: [id])
 }
@@ -502,6 +500,7 @@ enum AuditAction {
   HALAQA_ATTENDANCE
   HALAQA_ATTENDANCE_EDITED
   STUDENT_ASSIGNED
+  STUDENT_UPDATED
 }
 
 enum AuditTarget {
@@ -513,6 +512,7 @@ enum AuditTarget {
   HALAQA
   FORM
   DELEGATE
+  ENROLLMENT
 }
 
 enum JobTitle {

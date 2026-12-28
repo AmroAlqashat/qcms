@@ -1,7 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayUnique,
-  IsArray,
+  IsDefined,
   IsIn,
   IsISO8601,
   IsNotEmpty,
@@ -19,8 +18,7 @@ export class StudentNatIdProfileDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
-  @IsString()
-  @IsIn(NATIONALITY_VALUES)
+  @IsIn(NATIONALITY_VALUES, { message: 'الجنسية غير صالحة' })
   nationality!: string;
 
   @ValidateIf((dto: StudentNatIdProfileDto) => dto.nationality === 'jordan')
@@ -39,59 +37,33 @@ export class StudentNatIdProfileDto {
 }
 
 export class StudentProfileDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
+  @IsString({ message: 'اسم الطالب مطلوب' })
+  @IsNotEmpty({ message: 'اسم الطالب مطلوب' })
+  @MaxLength(100, { message: 'الاسم طويل جدًا' })
   fullName!: string;
 
-  @IsISO8601({ strict: true })
+  @IsISO8601({ strict: true }, { message: 'تاريخ الميلاد غير صالح' })
   dateOfBirth!: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(20)
+  @IsString({ message: 'رقم الهاتف غير صالح' })
+  @MaxLength(20, { message: 'رقم الهاتف طويل جدًا' })
   studentPhone?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(150)
+  @IsString({ message: 'اسم المدرسة غير صالح' })
+  @MaxLength(150, { message: 'اسم المدرسة طويل جدًا' })
   school?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(5000)
-  specialCaseNotes?: string;
-}
-
-export class StudentGuardianProfileDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  fullName!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(20)
-  primaryPhone!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(20)
-  secondaryPhone?: string;
 }
 
 export class editStudentProfile {
+  @IsDefined({ message: 'بيانات الهوية مطلوبة' })
   @ValidateNested()
   @Type(() => StudentNatIdProfileDto)
   studentNatId!: StudentNatIdProfileDto;
 
+  @IsDefined({ message: 'بيانات الطالب مطلوبة' })
   @ValidateNested()
   @Type(() => StudentProfileDto)
   Students!: StudentProfileDto;
-
-  @IsArray()
-  @ArrayUnique((guardian: StudentGuardianProfileDto) => guardian.primaryPhone)
-  @ValidateNested({ each: true })
-  @Type(() => StudentGuardianProfileDto)
-  guardians!: StudentGuardianProfileDto[];
 }

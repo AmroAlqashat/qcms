@@ -977,14 +977,14 @@ async function main() {
       nationalId: '9900000024',
       fullName: 'معاذ نادر',
       dob: '2012-08-08',
-      expected: 'أُزيل ولي أمره وعُيّن غيره',
+      expected: 'منتظم في حلقة الفجر، أخو مصعب',
     },
     {
       key: 'siraj',
       nationalId: '9900000025',
       fullName: 'سراج بهاء',
       dob: '2013-06-06',
-      expected: 'أُزيل ولي أمره ولم يُعيّن غيره',
+      expected: 'بلا ولي أمر',
     },
     {
       key: 'yazan',
@@ -1331,14 +1331,12 @@ async function main() {
       secondaryPhone: null,
       children: ['musab', 'muadh'],
     },
-    // Has only removed links (see below).
     {
       id: id('0911', 11),
-      fullName: 'ولي أمر سابق',
+      fullName: 'ولي أمر بلا طلاب',
       primaryPhone: '0795000011',
       secondaryPhone: null,
-      children: ['muadh', 'siraj'],
-      isRemoved: true,
+      children: [],
     },
     {
       id: id('0911', 12),
@@ -1356,7 +1354,7 @@ async function main() {
     },
   ];
   let linkNumber = 0;
-  for (const { children, isRemoved, ...guardian } of guardians) {
+  for (const { children, ...guardian } of guardians) {
     await prisma.guardians.upsert({
       where: { id: guardian.id },
       update: guardian,
@@ -1367,8 +1365,6 @@ async function main() {
         id: id('0915', ++linkNumber),
         guardianId: guardian.id,
         studentId: students[child],
-        removedAt: isRemoved ? at(-15, '12:00') : null,
-        removedById: isRemoved ? adminId : null,
       };
       await prisma.guardianStudentLinks.upsert({
         where: { id: link.id },
