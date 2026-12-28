@@ -1,10 +1,15 @@
 import 'dotenv/config';
 import {
   BuiltInFormPurpose,
+  Prisma,
   PrismaClient,
 } from '../src/prisma/generated/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
-import { BUILT_IN_FORMS } from '../src/common/built-in-forms';
+import {
+  BUILT_IN_FORMS,
+  STUDENT_REGISTRATION_OPTIONAL_FIELDS,
+} from '../src/common/built-in-forms';
+import { COUNTRIES } from '../src/common/countries';
 
 const starterForm = {
   id: 'a1387869-0b48-4db5-be4c-68c18ace06e8',
@@ -24,12 +29,7 @@ const starterForm = {
         key: 'nationality',
         label: 'جنسية الطالب',
         input: true,
-        data: {
-          values: [
-            { label: 'أردنية', value: 'jordan' },
-            { label: 'جنسية أخرى', value: 'other' },
-          ],
-        },
+        data: { values: COUNTRIES },
         validate: { required: true },
         defaultValue: 'jordan',
       },
@@ -47,15 +47,7 @@ const starterForm = {
         label: 'رقم جواز السفر',
         input: true,
         validate: { required: true },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
-      },
-      {
-        type: 'textfield',
-        key: 'foreignNationality',
-        label: 'اسم الجنسية',
-        input: true,
-        validate: { required: true },
-        conditional: { show: true, when: 'nationality', eq: 'other' },
+        customConditional: "show = data.nationality !== 'jordan';",
       },
       {
         type: 'datetime',
@@ -78,13 +70,13 @@ const starterForm = {
   },
 };
 
-// Starts with no extra fields: the admin adds them from the forms page.
 const registrationForm = {
   builtInType: BuiltInFormPurpose.STUDENT_REGISTRATION,
   name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
   form: {
     display: 'form',
     components: [
+      ...STUDENT_REGISTRATION_OPTIONAL_FIELDS,
       {
         type: 'button',
         key: 'submit',
@@ -97,6 +89,42 @@ const registrationForm = {
   },
 };
 
+function addOptionalRegistrationFields(form: Prisma.InputJsonValue) {
+  const asObject = (
+    value: Prisma.InputJsonValue,
+  ): Prisma.InputJsonObject | undefined =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !('toJSON' in value)
+      ? (value as Prisma.InputJsonObject)
+      : undefined;
+  const formObject = asObject(form) ?? {};
+  const components: (Prisma.InputJsonValue | null)[] = Array.isArray(
+    formObject.components,
+  )
+    ? [...(formObject.components as Prisma.InputJsonArray)]
+    : [];
+  const componentKey = (component: Prisma.InputJsonValue | null) => {
+    if (component === null) return undefined;
+    const object = asObject(component);
+    return typeof object?.key === 'string' ? object.key : undefined;
+  };
+  const existingKeys = new Set(components.map(componentKey));
+  const missingFields = STUDENT_REGISTRATION_OPTIONAL_FIELDS.filter((field) =>
+    typeof field.key === 'string' ? !existingKeys.has(field.key) : false,
+  );
+  const submitIndex = components.findIndex(
+    (component) => componentKey(component) === 'submit',
+  );
+  components.splice(
+    submitIndex < 0 ? components.length : submitIndex,
+    0,
+    ...missingFields,
+  );
+  return { ...formObject, display: 'form', components };
+}
+
 async function main() {
   const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
   try {
@@ -105,10 +133,20 @@ async function main() {
       create: starterForm,
       update: {},
     });
+    const existingRegistrationForm = await prisma.forms.findUnique({
+      where: { builtInType: registrationForm.builtInType },
+      select: { form: true },
+    });
     await prisma.forms.upsert({
       where: { builtInType: registrationForm.builtInType },
       create: registrationForm,
-      update: { name: registrationForm.name },
+      update: {
+        name: registrationForm.name,
+        form: addOptionalRegistrationFields(
+          (existingRegistrationForm?.form ??
+            registrationForm.form) as Prisma.InputJsonValue,
+        ),
+      },
     });
     console.log(
       'Activity starter form and student registration form are available.',

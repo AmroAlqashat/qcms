@@ -23,7 +23,6 @@ import { HalaqasModule } from './halaqas/halaqas.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { FormsModule } from './forms/forms.module';
 import { ApplicationsModule } from './applications/applications.module';
-import { RegistrationModule } from './registration/registration.module';
 import { StudentsModule } from './students/students.module';
 import { DelegatesModule } from './delegates/delegates.module';
 import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-request.interceptor';
@@ -62,7 +61,6 @@ import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-r
     ArchiveModule,
     FormsModule,
     ApplicationsModule,
-    RegistrationModule,
     StudentsModule,
     DelegatesModule,
   ],

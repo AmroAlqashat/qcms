@@ -232,6 +232,8 @@ model Enrollments {
   halaqa            Halaqas             @relation(fields: [halaqaId], references: [id])
   student           Students            @relation(fields: [studentId], references: [id])
   halaqaAttendances HalaqaAttendances[]
+
+  @@index([studentId, halaqaId])
 }
 
 model HalaqaTransfers {
@@ -277,12 +279,14 @@ model Students {
   dateOfBirth       DateTime
   studentNatId      String                 @unique
   createdAt         DateTime               @default(now())
+  studentPhone      String?
+  school            String?
+  specialCaseNotes  String?
   studentNat        StudentNatIds          @relation(fields: [studentNatId], references: [id], onDelete: Restrict)
   activityEntries   ActivityParticipants[]
   enrollments       Enrollments[]
   guardianLinks     GuardianStudentLinks[]
   transfers         HalaqaTransfers[]
-  specialCaseNotes  SpecialCaseNotes[]
   termRegistrations TermRegistrations[]
 }
 
@@ -307,7 +311,6 @@ model GuardianStudentLinks {
   id          String    @id @default(uuid())
   guardianId  String
   studentId   String
-  createdById String
   removedAt   DateTime?
   removedById String?
   guardian    Guardians @relation(fields: [guardianId], references: [id])
@@ -328,15 +331,6 @@ model TermRegistrations {
   term            Terms?             @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
-}
-
-model SpecialCaseNotes {
-  id        String   @id @default(uuid())
-  studentId String
-  note      String
-  authorId  String
-  createdAt DateTime @default(now())
-  student   Students @relation(fields: [studentId], references: [id])
 }
 
 model Settings {
@@ -507,6 +501,7 @@ enum AuditAction {
   DELEGATE_EXPIRED
   HALAQA_ATTENDANCE
   HALAQA_ATTENDANCE_EDITED
+  STUDENT_ASSIGNED
 }
 
 enum AuditTarget {
