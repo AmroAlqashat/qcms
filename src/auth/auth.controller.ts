@@ -19,6 +19,7 @@ import {
   AuthenticatedOnly,
 } from './decorators/route-access.decorator';
 import { AuthService } from './auth.service';
+import { DelegatesService } from '../delegates/delegates.service';
 import { ChangeOnboardingPasswordDto } from './dto/change-onboarding-password.dto';
 import { CompleteOnboardingProfileDto } from './dto/complete-onboarding-profile.dto';
 import { SignInDto } from './dto/auth.signIn.dto';
@@ -36,6 +37,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly otp: OtpService,
     private readonly setupService: SetupService,
+    private readonly delegatesService: DelegatesService,
   ) {}
 
   @Public()
@@ -309,6 +311,10 @@ export class AuthController {
   @Post('logout')
   async logout(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
+
+    // A delegate's access is for one use: signing out ends it.
+    if (req.session.delegateId)
+      await this.delegatesService.signOut(req.session.delegateId);
 
     await destroySession(req);
 

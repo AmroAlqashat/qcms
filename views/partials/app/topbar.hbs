@@ -7,7 +7,7 @@
       {{> ui/icon name="menu"}}
     </button>
     <nav aria-label="مسار الصفحة" class="flex items-center gap-2 text-xs sm:text-sm">
-      <a href="{{#if (eq activeNav "terms")}}/terms{{else}}{{#if (eq activeNav "roles")}}/roles{{else}}/staff{{/if}}{{/if}}" class="text-[#287a73]">QCMS</a>
+      <a href="{{#if currentUser.isDelegate}}{{#if navigationPermissions.canViewActivities}}/activities{{else}}/halaqas{{/if}}{{else if (eq activeNav "terms")}}/terms{{else}}{{#if (eq activeNav "roles")}}/roles{{else if navigationPermissions.canViewStaff}}/staff{{else if navigationPermissions.canViewMyHalaqas}}/halaqas{{else}}/staff{{/if}}{{/if}}" class="text-[#287a73]">QCMS</a>
       {{> ui/icon name="chevron" class="h-3 w-3 text-slate-400"}}
       <span>{{#if sectionTitle}}{{sectionTitle}}{{else}}الموظفون{{/if}}</span>
     </nav>

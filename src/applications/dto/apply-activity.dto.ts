@@ -1,7 +1,14 @@
 import { Transform } from 'class-transformer';
-import { IsISO8601, IsString, Matches, ValidateIf } from 'class-validator';
+import {
+  IsISO8601,
+  IsIn,
+  IsString,
+  Matches,
+  ValidateIf,
+} from 'class-validator';
 import { FormAnswers } from '../../forms/dto/form-answers.decorator';
 import { toLatinDigits } from '../../common/latin-digits';
+import { NATIONALITY_VALUES } from '../../common/countries';
 
 // Latin digits and no spaces.
 function latinDigits({ value }: { value: unknown }) {
@@ -19,6 +26,7 @@ function normalizeNationality({ value }: { value: unknown }): unknown {
 export class ApplyActivityDto {
   @Transform(normalizeNationality)
   @IsString()
+  @IsIn(NATIONALITY_VALUES, { message: 'الجنسية غير صالحة' })
   nationality!: string;
 
   @ValidateIf((dto: ApplyActivityDto) => dto.nationality === 'jordan')

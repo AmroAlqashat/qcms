@@ -5,7 +5,8 @@ export type OnboardingStage =
 export type RouteAccess =
   | { kind: 'public' }
   | { kind: 'authenticated' }
-  | { kind: 'onboarding'; stage: OnboardingStage };
+  | { kind: 'onboarding'; stage: OnboardingStage }
+  | { kind: 'delegate-onboarding' };
 
 export const ROUTE_ACCESS = 'qcms:route-access';
 
@@ -15,3 +16,5 @@ export const AuthenticatedOnly = () =>
   SetMetadata(ROUTE_ACCESS, { kind: 'authenticated' });
 export const Onboarding = (stage: OnboardingStage) =>
   SetMetadata(ROUTE_ACCESS, { kind: 'onboarding', stage });
+export const DelegateOnboarding = () =>
+  SetMetadata(ROUTE_ACCESS, { kind: 'delegate-onboarding' });

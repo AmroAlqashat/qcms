@@ -131,9 +131,7 @@ export class ActivitiesController {
       scope,
     );
     const archived = !!activity.archivedAt;
-    const activityHalaqaIds = activity.halaqaActivities.map(
-      ({ halaqaId }) => halaqaId,
-    );
+    if (archived) await this.assertCanViewArchived(actor.id);
     const permits = async (action: string) =>
       (await this.authorizationService.hasPermission(
         actor.id,
@@ -141,19 +139,24 @@ export class ActivitiesController {
         action,
         ScopeType.CENTER_WIDE,
       )) ||
-      (activityHalaqaIds.length > 0 &&
-        (await this.authorizationService.hasPermission(
-          actor.id,
-          'activity_participants',
-          action,
-          ScopeType.ASSIGNED_CLASS,
-        )) &&
-        (await this.activitiesService.isAssigned(actor.id, activityHalaqaIds)));
+      ((await this.authorizationService.hasPermission(
+        actor.id,
+        'activity_participants',
+        action,
+        ScopeType.ASSIGNED_CLASS,
+      )) &&
+        (await this.activitiesService.isAssigned(actor.id, id))) ||
+      (await this.activitiesService.isDelegated(actor.id, id, action));
+    const canUpdateParticipants = await permits('update');
+    const canViewAnswers = await permits('read');
     return {
       canRegister: !archived && (await permits('create')),
       canAttend:
-        !archived && isActivityDay(activity.date) && (await permits('update')),
-      canViewParticipants: await permits('read'),
+        !archived && isActivityDay(activity.date) && canUpdateParticipants,
+      // Taking attendance needs the names; the answers need their own permission.
+      canViewParticipants: canViewAnswers || canUpdateParticipants,
+      canViewAnswers,
+      requestSent: req.query.requestSent === '1',
       registrationOpen: !archived && isRegistrationOpen(activity),
       // Full link to share (WhatsApp...): the address the staff member used
       // to open the app, so it also works from a phone on the LAN.
@@ -273,6 +276,7 @@ export class ActivitiesController {
       participantId,
       scope,
     );
+    if (answers.archived) await this.assertCanViewArchived(actor.id);
     return {
       ...answers,
       activityId: id,
@@ -362,5 +366,15 @@ export class ActivitiesController {
   ) {
     await this.activitiesService.attendance(id, actor.id, scope, dto);
     res.redirect(303, '/activities/' + id);
+  }
+
+  private async assertCanViewArchived(actorId: string) {
+    const canViewArchive = await this.authorizationService.hasPermission(
+      actorId,
+      'archive',
+      'read',
+      ScopeType.CENTER_WIDE,
+    );
+    if (!canViewArchive) throw new NotFoundException('النشاط غير موجود');
   }
 }

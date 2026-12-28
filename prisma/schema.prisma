@@ -33,6 +33,8 @@ model StaffMembers {
   roleGrants             RoleStaffAssignments[]
   activityAssignments    StaffActivityAssignments[]
   classAssignments       StaffClassAssignments[]
+  delegates              delegates[]
+  halaqaAttendances      HalaqaAttendances[]
 
   @@index([isDeleted, createdAt])
 }
@@ -47,6 +49,7 @@ model Permissions {
   rolePermissions        RolePermissions[]
   permission_actions     permission_actions       @relation(fields: [action], references: [id], onDelete: Cascade, map: "action_permission_frk")
   permission_resources   permission_resources     @relation(fields: [resource], references: [id], onDelete: Cascade, map: "resource_permission_frk")
+  delegatePermissions    delegatePermissions[]
 
   @@unique([resource, action], map: "resource_action_unique_key")
 }
@@ -158,34 +161,49 @@ model Terms {
 }
 
 model Halaqas {
-  archivedAt       DateTime?
-  id               String                  @id @default(uuid())
-  termId           String
-  name             String
-  meetingDays      Json
-  enrollments      Enrollments[]
-  transfersFrom    HalaqaTransfers[]       @relation("TransferFrom")
-  transfersTo      HalaqaTransfers[]       @relation("TransferTo")
-  term             Terms                   @relation(fields: [termId], references: [id])
-  staffAssignments StaffClassAssignments[]
-  halaqaActivities HalaqaActivities[]
+  archivedAt          DateTime?
+  id                  String                  @id @default(uuid())
+  termId              String
+  name                String
+  meetingDays         Json
+  enrollments         Enrollments[]
+  transfersFrom       HalaqaTransfers[]       @relation("TransferFrom")
+  transfersTo         HalaqaTransfers[]       @relation("TransferTo")
+  term                Terms                   @relation(fields: [termId], references: [id])
+  staffAssignments    StaffClassAssignments[]
+  halaqaActivities    HalaqaActivities[]
+  delegatePermissions delegatePermissions[]
+}
+
+model HalaqaAttendances {
+  id           String                  @id @default(uuid())
+  enrollmentId String
+  sessionDate  DateTime                @db.Date
+  status       StudentHalaqaAttendance
+  attendedAt   DateTime                @default(now())
+  recordedById String
+  enrollment   Enrollments             @relation(fields: [enrollmentId], references: [id])
+  recordedBy   StaffMembers            @relation(fields: [recordedById], references: [id])
+
+  @@unique([enrollmentId, sessionDate])
 }
 
 model Activities {
-  id               String                     @id @default(uuid())
-  formId           String
-  archivedAt       DateTime?
-  isFormEnabled    Boolean                    @default(false)
-  formClosesAt     DateTime?
-  name             String
-  level            ActivityLevel
-  isCenterWide     Boolean
-  date             DateTime
-  location         String                     @db.VarChar(200)
-  form             Forms                      @relation(fields: [formId], references: [id])
-  participants     ActivityParticipants[]
-  staffAssignments StaffActivityAssignments[]
-  halaqaActivities HalaqaActivities[]
+  id                  String                     @id @default(uuid())
+  formId              String
+  archivedAt          DateTime?
+  isFormEnabled       Boolean                    @default(false)
+  formClosesAt        DateTime?
+  name                String
+  level               ActivityLevel
+  isCenterWide        Boolean
+  date                DateTime
+  location            String                     @db.VarChar(200)
+  form                Forms                      @relation(fields: [formId], references: [id])
+  participants        ActivityParticipants[]
+  staffAssignments    StaffActivityAssignments[]
+  halaqaActivities    HalaqaActivities[]
+  delegatePermissions delegatePermissions[]
 }
 
 model HalaqaActivities {
@@ -206,13 +224,16 @@ model Forms {
 }
 
 model Enrollments {
-  id         String    @id @default(uuid())
-  studentId  String
-  halaqaId   String
-  enrolledAt DateTime  @default(now())
-  endedAt    DateTime?
-  halaqa     Halaqas   @relation(fields: [halaqaId], references: [id])
-  student    Students  @relation(fields: [studentId], references: [id])
+  id                String              @id @default(uuid())
+  studentId         String
+  halaqaId          String
+  enrolledAt        DateTime            @default(now())
+  endedAt           DateTime?
+  halaqa            Halaqas             @relation(fields: [halaqaId], references: [id])
+  student           Students            @relation(fields: [studentId], references: [id])
+  halaqaAttendances HalaqaAttendances[]
+
+  @@index([studentId, halaqaId])
 }
 
 model HalaqaTransfers {
@@ -258,21 +279,23 @@ model Students {
   dateOfBirth       DateTime
   studentNatId      String                 @unique
   createdAt         DateTime               @default(now())
+  studentPhone      String?
+  school            String?
+  specialCaseNotes  String?
   studentNat        StudentNatIds          @relation(fields: [studentNatId], references: [id], onDelete: Restrict)
   activityEntries   ActivityParticipants[]
   enrollments       Enrollments[]
   guardianLinks     GuardianStudentLinks[]
   transfers         HalaqaTransfers[]
-  specialCaseNotes  SpecialCaseNotes[]
   termRegistrations TermRegistrations[]
 }
 
 model StudentNatIds {
-  id                String                 @id @default(uuid())
-  nationalId        String?
-  nationality       String                 @default("jordan")
-  passportNumber    String?
-  student           Students?
+  id             String    @id @default(uuid())
+  nationalId     String?
+  nationality    String    @default("jordan")
+  passportNumber String?
+  student        Students?
 }
 
 model Guardians {
@@ -288,7 +311,6 @@ model GuardianStudentLinks {
   id          String    @id @default(uuid())
   guardianId  String
   studentId   String
-  createdById String
   removedAt   DateTime?
   removedById String?
   guardian    Guardians @relation(fields: [guardianId], references: [id])
@@ -306,18 +328,9 @@ model TermRegistrations {
   rejectionReason String?
   formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
-  term            Terms?              @relation(fields: [termId], references: [id])
+  term            Terms?             @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId])
-}
-
-model SpecialCaseNotes {
-  id        String   @id @default(uuid())
-  studentId String
-  note      String
-  authorId  String
-  createdAt DateTime @default(now())
-  student   Students @relation(fields: [studentId], references: [id])
 }
 
 model Settings {
@@ -372,6 +385,50 @@ model permission_resources {
   eng_name    String        @unique(map: "resource_eng_name_unique")
   arb_name    String
   permissions Permissions[]
+}
+
+model delegates {
+  id                  String                @id @default(uuid())
+  username            String?               @unique
+  passwordHash        String?
+  name                String?
+  phone               String?
+  accessExpiresAt     DateTime
+  createdById         String
+  createdAt           DateTime              @default(now())
+  createdBy           StaffMembers          @relation(fields: [createdById], references: [id])
+  delegatePermissions delegatePermissions[]
+  delegateRequests    delegateRequests[]
+}
+
+model delegatePermissions {
+  id           String      @id @default(uuid())
+  delegateId   String
+  permissionId String
+  scope        ScopeType
+  activityId   String?
+  halaqaId     String?
+  delegate     delegates   @relation(fields: [delegateId], references: [id], onDelete: Cascade)
+  permission   Permissions @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  activity     Activities? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  halaqa       Halaqas?    @relation(fields: [halaqaId], references: [id], onDelete: Cascade)
+
+  // The migration also requires exactly one of activityId and halaqaId.
+  @@unique([delegateId, permissionId, activityId])
+  @@unique([delegateId, permissionId, halaqaId])
+}
+
+model delegateRequests {
+  id               String                @id @default(uuid())
+  delegateId       String
+  arabicActionName String
+  method           String
+  path             String
+  body             Json
+  status           DelegateRequestStatus @default(PENDING)
+  createdAt        DateTime              @default(now())
+  decidedAt        DateTime?
+  delegate         delegates             @relation(fields: [delegateId], references: [id])
 }
 
 enum BuiltInFormPurpose {
@@ -438,6 +495,13 @@ enum AuditAction {
   TERM_RESTORED
   HALAQA_RESTORED
   ACTIVITY_RESTORED
+  DELEGATE_CREATED
+  DELEGATE_CANCELLED
+  DELEGATE_SIGNED_OUT
+  DELEGATE_EXPIRED
+  HALAQA_ATTENDANCE
+  HALAQA_ATTENDANCE_EDITED
+  STUDENT_ASSIGNED
 }
 
 enum AuditTarget {
@@ -448,6 +512,7 @@ enum AuditTarget {
   ROLE
   HALAQA
   FORM
+  DELEGATE
 }
 
 enum JobTitle {
@@ -461,4 +526,17 @@ enum JobTitle {
 enum AttendanceStatus {
   PRESENT
   ABSENT
+}
+
+enum DelegateRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum StudentHalaqaAttendance {
+  ABSENT
+  PRESENT
+  LATE
+  EXCUSED
 }

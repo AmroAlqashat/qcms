@@ -116,6 +116,33 @@ export class AuthorizationService {
     return highestScope;
   }
 
+  async getDelegateAllowedScope(
+    delegateId: string,
+    requiredPermission: PermissionAccess,
+  ) {
+    const endpointPermission =
+      await this.findEndpointPermission(requiredPermission);
+    const delegatePermissions = await this.getDelegatePermissions(delegateId);
+    const delegateScopes = new Set(
+      delegatePermissions
+        .filter(
+          (permission) => permission.permissionId === endpointPermission.id,
+        )
+        .map((permission) => permission.scopeType),
+    );
+    const highestScope = scopePriority.find(
+      (scope) =>
+        endpointPermission.allowedScopes.includes(scope) &&
+        delegateScopes.has(scope),
+    );
+
+    if (!highestScope) {
+      throw new ForbiddenException('ليس لديك صلاحية للوصول إلى هذا المورد');
+    }
+
+    return highestScope;
+  }
+
   private async findEndpointPermission(permission: PermissionAccess) {
     const [action, resource] = await Promise.all([
       this.prisma.permission_actions.findUnique({
@@ -190,6 +217,24 @@ export class AuthorizationService {
     return grants;
   }
 
+  private async getDelegatePermissions(delegateId: string) {
+    // delegateId alraedy checked in SessionAuthGuard
+    const delegatePermissions = await this.prisma.delegatePermissions.findMany({
+      where: { delegateId },
+      select: {
+        permissionId: true,
+        scope: true,
+      },
+    });
+
+    const permissions = delegatePermissions.map((permission) => ({
+      permissionId: permission.permissionId,
+      scopeType: permission.scope,
+    }));
+
+    return permissions;
+  }
+
   // Every active grant as 'resource:action:scope', loaded in one call.
   async getPermissionKeys(staffId: string) {
     const staff = await this.prisma.staffMembers.findUnique({
@@ -230,16 +275,38 @@ export class AuthorizationService {
       },
     });
 
-    const grants = [
-      ...(staff?.directPermissionGrants ?? []),
-      ...(staff?.roleGrants.flatMap(({ role }) => role.rolePermissions) ?? []),
-    ];
+    const grants = staff
+      ? [
+          ...staff.directPermissionGrants,
+          ...staff.roleGrants.flatMap(({ role }) => role.rolePermissions),
+        ]
+      : await this.getDelegateGrants(staffId);
     return new Set(
       grants.map(
         (grant) =>
           `${grant.permission.permission_resources.eng_name}:${grant.permission.permission_actions.eng_name}:${grant.scopeType}`,
       ),
     );
+  }
+
+  private async getDelegateGrants(delegateId: string) {
+    const permissions = await this.prisma.delegatePermissions.findMany({
+      where: { delegateId },
+      select: {
+        scope: true,
+        permission: {
+          select: {
+            permission_resources: { select: { eng_name: true } },
+            permission_actions: { select: { eng_name: true } },
+          },
+        },
+      },
+    });
+
+    return permissions.map(({ scope, permission }) => ({
+      scopeType: scope,
+      permission,
+    }));
   }
 
   async hasPermission(

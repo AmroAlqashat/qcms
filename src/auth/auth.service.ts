@@ -12,8 +12,10 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
+import { DelegatesService } from '../delegates/delegates.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangeOnboardingPasswordDto } from './dto/change-onboarding-password.dto';
 import { CompleteOnboardingProfileDto } from './dto/complete-onboarding-profile.dto';
@@ -22,17 +24,24 @@ import { saveSession, regenerateSession } from './helpers/sessions.helpers';
 
 @Injectable()
 export class AuthService {
+  // Fake hash, checked when the username doesn't exist, so the response takes
+  // the same time as a wrong password and doesn't reveal which usernames exist.
+  private readonly dummyHash = argon2.hash(randomUUID(), {
+    type: argon2.argon2id,
+  });
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly delegatesService: DelegatesService,
   ) {}
 
   async signIn(signInDto: SignInDto, request: Request) {
-    const { email, password } = signInDto;
-    const normalizedEmail = email.trim().toLowerCase();
+    const { identifier, password } = signInDto;
+    const normalizedIdentifier = identifier.trim().toLowerCase();
 
     const staff = await this.prisma.staffMembers.findUnique({
-      where: { email: normalizedEmail, isDeleted: false },
+      where: { email: normalizedIdentifier, isDeleted: false },
       select: {
         id: true,
         passwordHash: true,
@@ -42,8 +51,10 @@ export class AuthService {
       },
     });
 
+    if (!staff)
+      return this.signInDelegate(normalizedIdentifier, password, request);
+
     if (
-      !staff ||
       !staff.passwordHash ||
       !(await argon2.verify(staff.passwordHash, password))
     ) {
@@ -83,6 +94,39 @@ export class AuthService {
     }
 
     throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+  }
+
+  private async signInDelegate(
+    username: string,
+    password: string,
+    request: Request,
+  ) {
+    const delegate = await this.prisma.delegates.findUnique({
+      where: { username, accessExpiresAt: { gt: new Date() } },
+      select: {
+        id: true,
+        passwordHash: true,
+        name: true,
+        phone: true,
+      },
+    });
+
+    const isPasswordCorrect = await argon2.verify(
+      delegate?.passwordHash ?? (await this.dummyHash),
+      password,
+    );
+    if (!delegate?.passwordHash || !isPasswordCorrect)
+      throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+
+    await regenerateSession(request);
+
+    request.session.delegateId = delegate.id;
+    request.session.loggedInAt = Date.now();
+
+    await saveSession(request);
+    return delegate.name && delegate.phone
+      ? this.delegatesService.getHomePath(delegate.id)
+      : '/delegates/complete-profile';
   }
 
   async getOnboardingProfile(staffId: string) {

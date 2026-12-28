@@ -89,7 +89,7 @@ export class ApplicationsService {
                       nationalId: dto.nationalId,
                     }
                   : {
-                      nationality: { not: 'jordan' },
+                      nationality: dto.nationality,
                       passportNumber: dto.passportNumber,
                     },
               dateOfBirth: new Date(`${dto.dateOfBirth}T00:00:00.000Z`),

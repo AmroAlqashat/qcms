@@ -1,0 +1,94 @@
+{{#section "styles"}}
+  <style>
+    @media print {
+      body > aside, body > div > header, .skip-link { display: none !important; }
+      body > div { margin: 0 !important; }
+    }
+  </style>
+{{/section}}
+{{#section "scripts"}}<script src="/js/attendance-summary.js" defer></script>{{/section}}
+<section aria-labelledby="summary-title" class="mx-auto max-w-5xl space-y-5">
+  <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2 print:hidden" href="/halaqas/{{halaqa.id}}/attendance{{#if archived}}?date={{to}}{{/if}}">
+    {{> ui/icon name="arrow" class="h-4 w-4"}}العودة إلى الحضور
+  </a>
+
+  <header class="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <div class="min-w-0">
+      <p class="text-sm font-bold text-[#287a73]">ملخص الحضور</p>
+      <h1 id="summary-title" class="mt-2 break-words text-2xl font-extrabold">{{halaqa.name}}</h1>
+    </div>
+    <button type="button" data-print class="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73] print:hidden">طباعة</button>
+  </header>
+
+  {{#if archived}}{{> ui/alert message="الحلقة مؤرشفة، للقراءة فقط."}}{{/if}}
+
+  <form method="get" action="/halaqas/{{halaqa.id}}/attendance/summary" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <label class="min-w-40 flex-1 text-xs font-semibold text-slate-600">من تاريخ
+      <input type="date" name="from" value="{{from}}" required class="mt-1 block min-h-11 w-full rounded-xl border border-[#a8dfdc] bg-[#f0faf9] px-3 text-sm tabular-nums">
+    </label>
+    <label class="min-w-40 flex-1 text-xs font-semibold text-slate-600">إلى تاريخ
+      <input type="date" name="to" value="{{to}}" required class="mt-1 block min-h-11 w-full rounded-xl border border-[#a8dfdc] bg-[#f0faf9] px-3 text-sm tabular-nums">
+    </label>
+    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#2b827a] px-5 text-sm font-bold text-white hover:bg-[#216c65] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73] print:hidden">عرض</button>
+  </form>
+
+  <section aria-labelledby="summary-students" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <h2 id="summary-students" class="mb-4 text-lg font-extrabold">الطلاب</h2>
+    {{#if students.length}}
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <caption class="sr-only">حضور كل طالب</caption>
+          <thead class="border-b border-slate-100 bg-slate-50 text-xs text-slate-500">
+            <tr><th scope="col" class="px-3 py-3">الطالب</th><th scope="col" class="px-3 py-3 text-center">حضر</th><th scope="col" class="px-3 py-3 text-center">منها متأخر</th><th scope="col" class="px-3 py-3 text-center">غاب</th><th scope="col" class="px-3 py-3 text-center">منها بعذر</th><th scope="col" class="px-3 py-3 text-center">منها بدون عذر</th><th scope="col" class="px-3 py-3 text-center">النسبة</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {{#each students}}
+              <tr>
+                <th scope="row" class="px-3 py-3 font-semibold">{{fullName}}</th>
+                <td class="px-3 py-3 text-center tabular-nums"><strong>{{attended}}</strong></td>
+                <td class="px-3 py-3 text-center tabular-nums">{{late}}</td>
+                <td class="px-3 py-3 text-center tabular-nums"><strong>{{absent}}</strong></td>
+                <td class="px-3 py-3 text-center tabular-nums">{{excused}}</td>
+                <td class="px-3 py-3 text-center tabular-nums">{{unexcused}}</td>
+                <td class="px-3 py-3 text-center font-bold tabular-nums">{{#if (eq rate null)}}—{{else}}{{rate}}%{{/if}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+    {{else}}
+      <p class="py-8 text-center text-sm text-slate-500">لا يوجد طلاب في هذه الحلقة بعد.</p>
+    {{/if}}
+  </section>
+
+  <section aria-labelledby="summary-sessions" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <h2 id="summary-sessions" class="mb-4 text-lg font-extrabold">الجلسات</h2>
+    {{#if sessions.length}}
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <caption class="sr-only">حضور كل جلسة</caption>
+          <thead class="border-b border-slate-100 bg-slate-50 text-xs text-slate-500">
+            <tr><th scope="col" class="px-3 py-3">الجلسة</th><th scope="col" class="px-3 py-3 text-center">حضر</th><th scope="col" class="px-3 py-3 text-center">منها متأخر</th><th scope="col" class="px-3 py-3 text-center">غاب</th><th scope="col" class="px-3 py-3 text-center">منها بعذر</th><th scope="col" class="px-3 py-3 text-center">منها بدون عذر</th><th scope="col" class="px-3 py-3 text-center">النسبة</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {{#each sessions}}
+              <tr>
+                <th scope="row" class="px-3 py-3 font-semibold"><a href="/halaqas/{{../halaqa.id}}/attendance?date={{date}}" class="text-[#216c65] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#287a73]">{{dateLabel}}</a></th>
+                <td class="px-3 py-3 text-center tabular-nums"><strong>{{attended}}</strong></td>
+                <td class="px-3 py-3 text-center tabular-nums">{{late}}</td>
+                <td class="px-3 py-3 text-center tabular-nums"><strong>{{absent}}</strong></td>
+                <td class="px-3 py-3 text-center tabular-nums">{{excused}}</td>
+                <td class="px-3 py-3 text-center tabular-nums">{{unexcused}}</td>
+                <td class="px-3 py-3 text-center font-bold tabular-nums">{{#if (eq rate null)}}—{{else}}{{rate}}%{{/if}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </div>
+    {{else}}
+      <p class="py-8 text-center text-sm text-slate-500">لم يُسجّل حضور بين هذين التاريخين.</p>
+    {{/if}}
+  </section>
+
+  <p class="text-xs leading-6 text-slate-500">النسبة من الجلسات التي سُجّل فيها حضور الطالب. «متأخر» يُحسب حاضرًا، و«معذور» يُحسب غائبًا.</p>
+</section>

@@ -17,7 +17,7 @@ export function activityView<T extends { level: ActivityLevel; date: Date }>(
   };
 }
 
-export function isActivityDay(date: Date) {
+export function isActivityDay(date: Date, on = new Date()) {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman' });
-  return day.format(date) === day.format(new Date());
+  return day.format(date) === day.format(on);
 }

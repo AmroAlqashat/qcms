@@ -12,6 +12,7 @@ import {
   Render,
   Req,
   Res,
+  UnprocessableEntityException,
   UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -19,6 +20,11 @@ import { ScopeType } from '../prisma/generated/client';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { createHalaqaDto } from './dto/create-halaqa.dto';
+import { FilteredAttendanceDto } from './dto/filter-attendance.dto';
+import { FilteredAttendanceSummaryDto } from './dto/filter-attendance-summary.dto';
+import { HalaqaAttendanceDto } from './dto/halaqa-attendance.dto';
+import { attendanceSummaryView } from './helpers/attendance-summary-view';
+import { isMeetingDay, today } from './helpers/session-day';
 import { HalaqasService } from './halaqas.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { CreateHalaqaErrorFilter } from './filters/create-halaqa-error.filter';
@@ -33,6 +39,22 @@ export class HalaqasController {
     private readonly halaqasService: HalaqasService,
     private readonly authorizationService: AuthorizationService,
   ) {}
+
+  @Get()
+  @Permission({ permission_resource: 'halaqas', permission_action: 'read' })
+  @Render('halaqas/my-halaqas')
+  async showMyHalaqas(@CurrentUser() actor: { id: string }) {
+    const halaqas = await this.halaqasService.getMyHalaqas(actor.id);
+    return {
+      halaqas: halaqas.map((halaqa) => ({
+        ...halaqa,
+        meetingDays: this.meetingDaysView(halaqa.meetingDays),
+      })),
+      title: 'حلقاتي',
+      activeNav: 'halaqas',
+      sectionTitle: 'حلقاتي',
+    };
+  }
 
   @Get('new')
   @Permission({ permission_resource: 'halaqas', permission_action: 'create' })
@@ -84,13 +106,15 @@ export class HalaqasController {
       }),
     )
     id: string,
+    @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
   ) {
     this.assertCenterWideScope(scope);
     const [halaqa, terms] = await Promise.all([
-      this.halaqasService.getHalaqa(id, scope),
+      this.halaqasService.getHalaqa(id, actor.id, scope),
       this.halaqasService.getActiveTerms(),
     ]);
+    if (halaqa.archivedAt) throw new NotFoundException('الحلقة مؤرشفة');
     return {
       halaqa: {
         ...halaqa,
@@ -144,23 +168,228 @@ export class HalaqasController {
     @ActorEndpointPermissionScope() scope: ScopeType,
     @CurrentUser() actor: { id: string },
   ) {
-    const halaqa = await this.halaqasService.getHalaqa(id, scope);
-    const canEdit = await this.authorizationService.hasPermission(
-      actor.id,
-      'halaqas',
-      'update',
-      ScopeType.CENTER_WIDE,
-    );
+    const halaqa = await this.halaqasService.getHalaqa(id, actor.id, scope);
+    const archived = !!halaqa.archivedAt;
+    if (archived) await this.assertCanViewArchived(actor.id);
+    const canEdit =
+      !archived &&
+      (await this.authorizationService.hasPermission(
+        actor.id,
+        'halaqas',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ));
     return {
       halaqa: {
         ...halaqa,
         meetingDays: this.meetingDaysView(halaqa.meetingDays),
       },
       title: halaqa.name,
-      activeNav: 'terms',
+      archived,
+      activeNav: archived
+        ? 'archive'
+        : scope === ScopeType.CENTER_WIDE
+          ? 'terms'
+          : 'halaqas',
       sectionTitle: halaqa.name,
       canEdit,
+      canViewAttendance: await this.permitsAttendance(actor.id, id, 'read'),
+      lastSessionDate: archived
+        ? await this.halaqasService.getLastSessionDate(id)
+        : null,
     };
+  }
+
+  @Get(':id/attendance')
+  @Permission({
+    permission_resource: 'halaqa_attendance',
+    permission_action: 'read',
+  })
+  @Render('halaqas/attendance')
+  async showAttendance(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الحلقة غير موجودة'),
+      }),
+    )
+    id: string,
+    @Query() filterDto: FilteredAttendanceDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+  ) {
+    const date = filterDto.date ?? today();
+    const halaqa = await this.halaqasService.getAttendance(
+      id,
+      actor.id,
+      scope,
+      date,
+    );
+    const archived = !!halaqa.archivedAt;
+    if (archived) await this.assertCanViewArchived(actor.id);
+    const isSaved = halaqa.enrollments.some(
+      (enrollment) => enrollment.halaqaAttendances.length,
+    );
+    const meetsOnDate = isMeetingDay(halaqa.meetingDays, date);
+    const isFuture = date > today();
+    return {
+      halaqa: {
+        ...halaqa,
+        meetingDays: this.meetingDaysView(halaqa.meetingDays),
+      },
+      date,
+      today: today(),
+      requestSent: request.query.requestSent === '1',
+      isSaved,
+      meetsOnDate,
+      isFuture,
+      canTake:
+        !archived &&
+        !isSaved &&
+        meetsOnDate &&
+        !isFuture &&
+        (await this.permitsAttendance(actor.id, id, 'create')),
+      canEdit:
+        !archived &&
+        isSaved &&
+        (await this.permitsAttendance(actor.id, id, 'update')),
+      title: `حضور ${halaqa.name}`,
+      archived,
+      activeNav: archived
+        ? 'archive'
+        : scope === ScopeType.CENTER_WIDE
+          ? 'terms'
+          : 'halaqas',
+      sectionTitle: `${halaqa.name} · الحضور`,
+    };
+  }
+
+  @Get(':id/attendance/summary')
+  @Permission({
+    permission_resource: 'halaqa_attendance',
+    permission_action: 'read',
+  })
+  @Render('halaqas/attendance-summary')
+  async showAttendanceSummary(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الحلقة غير موجودة'),
+      }),
+    )
+    id: string,
+    @Query() filterDto: FilteredAttendanceSummaryDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+  ) {
+    // Shares the attendance read permission, which a delegate needs to send it.
+    if (request.session.delegateId)
+      throw new ForbiddenException('ملخص الحضور غير متاح للمساعد');
+    const to = filterDto.to ?? today();
+    // From the first day of the same month.
+    const from = filterDto.from ?? `${to.slice(0, 8)}01`;
+    if (from > to)
+      throw new UnprocessableEntityException(
+        'تاريخ البداية يجب أن يكون قبل تاريخ النهاية',
+      );
+    const halaqa = await this.halaqasService.getAttendanceSummary(
+      id,
+      actor.id,
+      scope,
+      from,
+      to,
+    );
+    const archived = !!halaqa.archivedAt;
+    if (archived) await this.assertCanViewArchived(actor.id);
+    return {
+      halaqa: { id: halaqa.id, name: halaqa.name },
+      ...attendanceSummaryView(halaqa.enrollments),
+      from,
+      to,
+      title: `ملخص حضور ${halaqa.name}`,
+      archived,
+      activeNav: archived
+        ? 'archive'
+        : scope === ScopeType.CENTER_WIDE
+          ? 'terms'
+          : 'halaqas',
+      sectionTitle: `${halaqa.name} · ملخص الحضور`,
+    };
+  }
+
+  @Post(':id/attendance')
+  @Permission({
+    permission_resource: 'halaqa_attendance',
+    permission_action: 'create',
+  })
+  async takeAttendance(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الحلقة غير موجودة'),
+      }),
+    )
+    id: string,
+    @Body() dto: HalaqaAttendanceDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Res() response: Response,
+  ) {
+    await this.halaqasService.takeAttendance(id, actor.id, scope, dto);
+    response.redirect(303, `/halaqas/${id}/attendance?date=${dto.date}`);
+  }
+
+  @Post(':id/attendance/edit')
+  @Permission({
+    permission_resource: 'halaqa_attendance',
+    permission_action: 'update',
+  })
+  async updateAttendance(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الحلقة غير موجودة'),
+      }),
+    )
+    id: string,
+    @Body() dto: HalaqaAttendanceDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Res() response: Response,
+  ) {
+    await this.halaqasService.updateAttendance(id, actor.id, scope, dto);
+    response.redirect(303, `/halaqas/${id}/attendance?date=${dto.date}`);
+  }
+
+  private async assertCanViewArchived(actorId: string) {
+    const canViewArchive = await this.authorizationService.hasPermission(
+      actorId,
+      'archive',
+      'read',
+      ScopeType.CENTER_WIDE,
+    );
+    if (!canViewArchive) throw new NotFoundException('الحلقة غير موجودة');
+  }
+
+  private async permitsAttendance(actorId: string, id: string, action: string) {
+    return (
+      (await this.authorizationService.hasPermission(
+        actorId,
+        'halaqa_attendance',
+        action,
+        ScopeType.CENTER_WIDE,
+      )) ||
+      ((await this.authorizationService.hasPermission(
+        actorId,
+        'halaqa_attendance',
+        action,
+        ScopeType.ASSIGNED_CLASS,
+      )) &&
+        (await this.halaqasService.isAssigned(actorId, id))) ||
+      (await this.halaqasService.isDelegated(actorId, id, action))
+    );
   }
 
   private assertCenterWideScope(scope: ScopeType) {

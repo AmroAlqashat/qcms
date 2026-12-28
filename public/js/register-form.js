@@ -68,6 +68,40 @@
       submitLabel.textContent = busy ? 'جارٍ الإرسال…' : 'إرسال الطلب';
     }
 
+    const lookupButton = page.querySelector('[data-register-lookup]');
+    form.getComponent('dateOfBirth').element.after(lookupButton);
+
+    lookupButton.addEventListener('click', async () => {
+      errorBox.hidden = true;
+      const { nationality, nationalId, passportNumber, dateOfBirth } = form.submission.data;
+      lookupButton.disabled = true;
+      try {
+        const response = await fetch(page.dataset.action + '/lookup', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            _csrf: page.dataset.csrf,
+            nationality,
+            nationalId,
+            passportNumber,
+            dateOfBirth: (dateOfBirth ?? '').slice(0, 10),
+          }),
+        });
+        const body = await response.json().catch(() => ({}));
+
+        if (response.ok) {
+          form.submission = { data: { ...form.submission.data, ...body } };
+        } else {
+          const message = Array.isArray(body.message) ? body.message[0] : body.message;
+          showError(message ?? 'تعذر جلب البيانات. حاول مرة أخرى.');
+        }
+      } catch {
+        showError('تعذر الاتصال بالخادم. تحقق من اتصالك ثم حاول مرة أخرى.');
+      }
+      lookupButton.disabled = false;
+    });
+
     page.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorBox.hidden = true;

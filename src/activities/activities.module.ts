@@ -10,5 +10,6 @@ import { CreateActivityErrorFilter } from './filters/create-activity-error.filte
   imports: [AuditModule, AuthorizationModule, PrismaModule],
   controllers: [ActivitiesController],
   providers: [ActivitiesService, CreateActivityErrorFilter],
+  exports: [ActivitiesService],
 })
 export class ActivitiesModule {}
