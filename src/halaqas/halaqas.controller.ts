@@ -23,6 +23,7 @@ import { createHalaqaDto } from './dto/create-halaqa.dto';
 import { FilteredAttendanceDto } from './dto/filter-attendance.dto';
 import { FilteredAttendanceSummaryDto } from './dto/filter-attendance-summary.dto';
 import { HalaqaAttendanceDto } from './dto/halaqa-attendance.dto';
+import { dayLabel } from '../registrations/helpers/registration-view';
 import { attendanceSummaryView } from './helpers/attendance-summary-view';
 import { isMeetingDay, today } from './helpers/session-day';
 import { HalaqasService } from './halaqas.service';
@@ -168,7 +169,11 @@ export class HalaqasController {
     @ActorEndpointPermissionScope() scope: ScopeType,
     @CurrentUser() actor: { id: string },
   ) {
-    const halaqa = await this.halaqasService.getHalaqa(id, actor.id, scope);
+    const { enrollments, ...halaqa } = await this.halaqasService.getHalaqa(
+      id,
+      actor.id,
+      scope,
+    );
     const archived = !!halaqa.archivedAt;
     if (archived) await this.assertCanViewArchived(actor.id);
     const canEdit =
@@ -179,11 +184,29 @@ export class HalaqasController {
         'update',
         ScopeType.CENTER_WIDE,
       ));
+    const canViewStudents = await this.permitsInHalaqa(
+      actor.id,
+      id,
+      'enrollments:read',
+    );
     return {
       halaqa: {
         ...halaqa,
         meetingDays: this.meetingDaysView(halaqa.meetingDays),
       },
+      canViewStudents,
+      canOpenStudent: await this.permitsInHalaqa(
+        actor.id,
+        id,
+        'students:read',
+        archived,
+      ),
+      students: canViewStudents
+        ? enrollments.map(({ student, enrolledAt }) => ({
+            ...student,
+            enrolledLabel: dayLabel(enrolledAt),
+          }))
+        : [],
       title: halaqa.name,
       archived,
       activeNav: archived
@@ -194,7 +217,9 @@ export class HalaqasController {
       sectionTitle: halaqa.name,
       canEdit,
       canViewAttendance: await this.permitsAttendance(actor.id, id, 'read'),
-      canPlaceStudent: !archived && (await this.permitsPlacing(actor.id, id)),
+      canPlaceStudent:
+        !archived &&
+        (await this.permitsInHalaqa(actor.id, id, 'enrollments:create')),
       lastSessionDate: archived
         ? await this.halaqasService.getLastSessionDate(id)
         : null,
@@ -393,12 +418,18 @@ export class HalaqasController {
     );
   }
 
-  private async permitsPlacing(actorId: string, id: string) {
+  private async permitsInHalaqa(
+    actorId: string,
+    id: string,
+    permission: string,
+    centerOnly = false,
+  ) {
     const permissionKeys =
       await this.authorizationService.getPermissionKeys(actorId);
     return (
-      permissionKeys.has('enrollments:create:CENTER_WIDE') ||
-      (permissionKeys.has('enrollments:create:ASSIGNED_CLASS') &&
+      permissionKeys.has(`${permission}:CENTER_WIDE`) ||
+      (!centerOnly &&
+        permissionKeys.has(`${permission}:ASSIGNED_CLASS`) &&
         (await this.halaqasService.isAssigned(actorId, id)))
     );
   }

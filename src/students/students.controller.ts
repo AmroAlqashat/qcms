@@ -91,6 +91,9 @@ export class StudentController {
       permissionKeys.has(`${resource}:${action}:CENTER_WIDE`) ||
       (isInMyHalaqa &&
         permissionKeys.has(`${resource}:${action}:ASSIGNED_CLASS`));
+    const canInHalaqa = (action: string, isMine: boolean) =>
+      permissionKeys.has(`enrollments:${action}:CENTER_WIDE`) ||
+      (isMine && permissionKeys.has(`enrollments:${action}:ASSIGNED_CLASS`));
     const canViewGuardians = can('guardians', 'read');
     const canViewNotes = can('special_case_notes', 'read');
     const canViewHalaqas = can('enrollments', 'read');
@@ -107,11 +110,19 @@ export class StudentController {
       specialCaseNotes: canViewNotes ? specialCaseNotes : null,
       halaqas: canViewHalaqas
         ? enrollments.map(({ halaqa, enrolledAt, endedAt }) => ({
+            id: halaqa.id,
             name: halaqa.name,
             termId: halaqa.term.termId,
             isCurrent: !endedAt && !halaqa.archivedAt,
             enrolledLabel: dayLabel(enrolledAt),
             endedLabel: endedAt && dayLabel(endedAt),
+            canMove:
+              !endedAt &&
+              canInHalaqa('update', halaqa.staffAssignments.length > 0),
+            canRemove:
+              !endedAt &&
+              !halaqa.archivedAt &&
+              canInHalaqa('delete', halaqa.staffAssignments.length > 0),
           }))
         : [],
       canViewGuardians,
@@ -180,6 +191,60 @@ export class StudentController {
       student,
       halaqas: halaqas.filter(({ id }) => !current.includes(id)),
       from: 'student',
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/move/:halaqaId')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'enrollments',
+  })
+  @Render('students/move-dialog')
+  async showMoveDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @Param('halaqaId', ParseUUIDPipe) halaqaId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const [{ student, halaqa, currentIds }, halaqas] = await Promise.all([
+      this.studentsService.getStudentInHalaqa(
+        studentId,
+        halaqaId,
+        actor.id,
+        scope,
+      ),
+      this.halaqasService.getHalaqaOptions(actor.id, scope),
+    ]);
+    return {
+      student,
+      halaqa,
+      halaqas: halaqas.filter(({ id }) => !currentIds.includes(id)),
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/remove/:halaqaId')
+  @Permission({
+    permission_action: 'delete',
+    permission_resource: 'enrollments',
+  })
+  @Render('students/remove-from-halaqa-dialog')
+  async showRemoveFromHalaqaDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @Param('halaqaId', ParseUUIDPipe) halaqaId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return {
+      ...(await this.studentsService.getStudentInHalaqa(
+        studentId,
+        halaqaId,
+        actor.id,
+        scope,
+      )),
       activeNav: 'students',
       sectionTitle: 'الطلاب',
     };
@@ -419,18 +484,17 @@ export class StudentController {
     permission_action: 'update',
     permission_resource: 'enrollments',
   })
+  @UseFilters(StudentFormErrorFilter)
   async moveStudent(
-    @Param('id') studentId: string,
+    @Param('id', ParseUUIDPipe) studentId: string,
     @Body() dto: moveStudent,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
-    return await this.studentsService.MoveStudent(
-      studentId,
-      dto,
-      actor.id,
-      scope,
-    );
+    await this.studentsService.MoveStudent(studentId, dto, actor.id, scope);
+    this.backToStudent(request, response, studentId);
   }
 
   @Post('remove-student-from-halaqa/:student_id/:halaqa_id')
@@ -438,22 +502,32 @@ export class StudentController {
     permission_action: 'delete',
     permission_resource: 'enrollments',
   })
+  @UseFilters(StudentFormErrorFilter)
   async deleteEnrollment(
-    @Param('student_id') studentId: string,
-    @Param('halaqa_id') halaqaId: string,
+    @Param('student_id', ParseUUIDPipe) studentId: string,
+    @Param('halaqa_id', ParseUUIDPipe) halaqaId: string,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
-    return await this.studentsService.deleteEnrollment(
+    await this.studentsService.deleteEnrollment(
       studentId,
       halaqaId,
       actor.id,
       scope,
     );
+    // A teacher may no longer reach the student after removing them.
+    if (scope === ScopeType.CENTER_WIDE)
+      this.backToStudent(request, response, studentId);
+    else this.goTo(request, response, `/halaqas/${halaqaId}`);
   }
 
   private backToStudent(request: Request, response: Response, id: string) {
-    const location = `/students/${id}`;
+    this.goTo(request, response, `/students/${id}`);
+  }
+
+  private goTo(request: Request, response: Response, location: string) {
     if (request.get('HX-Request') === 'true') {
       response.setHeader('HX-Redirect', location).status(204).send();
       return;

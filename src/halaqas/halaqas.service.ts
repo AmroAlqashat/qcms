@@ -8,6 +8,7 @@ import {
 import {
   AuditAction,
   AuditTarget,
+  Prisma,
   ScopeType,
 } from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
@@ -76,7 +77,19 @@ export class HalaqasService {
     });
   }
 
+  // An archived halaqa keeps the students who were moved out of it later.
+  private async studentsIn(id: string): Promise<Prisma.EnrollmentsWhereInput> {
+    const halaqa = await this.prisma.halaqas.findUnique({
+      where: { id },
+      select: { archivedAt: true },
+    });
+    return halaqa?.archivedAt
+      ? { OR: [{ endedAt: null }, { endedAt: { gte: halaqa.archivedAt } }] }
+      : { endedAt: null };
+  }
+
   async getHalaqa(id: string, actorId: string, scope: ScopeType) {
+    const enrolled = await this.studentsIn(id);
     const halaqa = await this.prisma.halaqas.findFirst({
       where: { id, ...this.visibility(actorId, scope) },
       select: {
@@ -85,9 +98,17 @@ export class HalaqasService {
         archivedAt: true,
         meetingDays: true,
         term: { select: { id: true, termId: true } },
+        enrollments: {
+          where: enrolled,
+          orderBy: { student: { fullName: 'asc' } },
+          select: {
+            enrolledAt: true,
+            student: { select: { id: true, fullName: true } },
+          },
+        },
         _count: {
           select: {
-            enrollments: { where: { endedAt: null } },
+            enrollments: { where: enrolled },
             staffAssignments: { where: { endedAt: null } },
           },
         },
@@ -210,7 +231,7 @@ export class HalaqasService {
         archivedAt: true,
         meetingDays: true,
         enrollments: {
-          where: { endedAt: null },
+          where: await this.studentsIn(id),
           orderBy: { student: { fullName: 'asc' } },
           select: {
             id: true,
@@ -229,7 +250,7 @@ export class HalaqasService {
 
   async getLastSessionDate(id: string) {
     const last = await this.prisma.halaqaAttendances.findFirst({
-      where: { enrollment: { halaqaId: id, endedAt: null } },
+      where: { enrollment: { halaqaId: id, ...(await this.studentsIn(id)) } },
       orderBy: { sessionDate: 'desc' },
       select: { sessionDate: true },
     });
@@ -251,7 +272,7 @@ export class HalaqasService {
         name: true,
         archivedAt: true,
         enrollments: {
-          where: { endedAt: null },
+          where: await this.studentsIn(id),
           orderBy: { student: { fullName: 'asc' } },
           select: {
             student: { select: { fullName: true } },

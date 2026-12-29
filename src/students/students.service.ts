@@ -4,7 +4,6 @@ import {
   InternalServerErrorException,
   UnprocessableEntityException,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -25,7 +24,6 @@ import { GuardianDto } from './dto/guardian.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 import { moveStudent } from './dto/move-student.dto';
-import { TransactionIsolationLevel } from '../prisma/generated/internal/prismaNamespace';
 
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
@@ -60,130 +58,97 @@ export class StudentsService {
     private readonly settingsService: SettingsService,
   ) {}
 
-  
+  // The enrollment is ended, not deleted: its attendance stays.
   async deleteEnrollment(
     studentId: string,
     halaqaId: string,
     actorId: string,
     scope: ScopeType,
   ) {
-    try {
-      return await this.prisma.$transaction(
+    await this.prisma
+      .$transaction(
         async (tx) => {
-          if (scope === ScopeType.ASSIGNED_CLASS) {
-            const halaqaAuth = await tx.staffClassAssignments.findFirst({
-              where: {halaqaId: halaqaId, staffId: actorId, endedAt: null},
-              select: { id: true }
-            });
-            if (!halaqaAuth)
-              throw new ForbiddenException('you may not perform this action');
-          }
-          
-          const halaqa = await tx.halaqas.findUnique({
-            where: { id: halaqaId, archivedAt: null },
+          const enrollment = await tx.enrollments.findFirst({
+            where: {
+              studentId,
+              halaqaId,
+              endedAt: null,
+              halaqa: { archivedAt: null, ...this.teaches(actorId, scope) },
+            },
             select: { id: true },
           });
-          const student = await tx.students.findUnique({
-            where: { id: studentId },
-            select: { id: true }
-          });
-          const enrollment = await tx.enrollments.findFirst({
-            where: { studentId: studentId, halaqaId: halaqaId },
-            orderBy: { endedAt: 'desc' },
-          })
-
-          if (!halaqa)
-            throw new NotFoundException('halaqa not found');
-          if (!student)
-            throw new NotFoundException('student not found');
           if (!enrollment)
-            return ;
-          if(enrollment.endedAt === null)
-            await tx.enrollments.update({
-              where: { id: enrollment.id },
-              data: { endedAt: new Date() },
-            });
-          return enrollment;
+            throw new NotFoundException('الطالب ليس في هذه الحلقة الآن');
+
+          await tx.enrollments.update({
+            where: { id: enrollment.id },
+            data: { endedAt: new Date() },
+          });
+          await tx.auditEvents.create({
+            data: {
+              actionType: AuditAction.ENROLLMENT_DELETED,
+              targetType: AuditTarget.ENROLLMENT,
+              targetId: enrollment.id,
+              actorId,
+              isSuccess: true,
+            },
+          });
         },
-        { isolationLevel: TransactionIsolationLevel.Serializable },
-      );
-    } catch (error) {
-      rethrowWriteConflict(error);
-    }
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
   }
 
+  // The old halaqa may be archived, the new one may not.
   async MoveStudent(
     studentId: string,
     dto: moveStudent,
     actorId: string,
     scope: ScopeType,
   ) {
-    try {
-      return await this.prisma.$transaction(
+    await this.prisma
+      .$transaction(
         async (tx) => {
-          if (scope === ScopeType.ASSIGNED_CLASS) {
-            const oldHalaqaAuth = await tx.staffClassAssignments.findFirst({
-              where: { halaqaId: dto.oldHalaqaId, staffId: actorId },
-              select: { id: true },
-            });
-            const newHalaqaAuth = await tx.staffClassAssignments.findFirst({
-              where: {
-                halaqaId: dto.newHalaqaId,
-                staffId: actorId,
-                endedAt: null,
-              },
-              select: { id: true },
-            });
-
-            if (!oldHalaqaAuth || !newHalaqaAuth)
-              throw new ForbiddenException('you may not perform this action');
-          }
-          const oldHalaqaEnrollmentExists = await tx.enrollments.findFirst({
-            where: { studentId: studentId, halaqaId: dto.oldHalaqaId },
-            select: { id: true },
-          });
-          const newHalaqaExists = await tx.halaqas.findUnique({
-            where: { id: dto.newHalaqaId, archivedAt: null },
-            select: { id: true },
-          });
-          const studentExists = await tx.students.findUnique({
-            where: { id: studentId },
-            select: { id: true },
-          });
-
-          if (!studentExists) throw new NotFoundException('student not found');
-
-          if (!oldHalaqaEnrollmentExists)
-            throw new NotFoundException('old enrolment Not Found');
-
-          if (!newHalaqaExists)
-            throw new NotFoundException('new halaqa not found');
-
-          if (dto.newHalaqaId === dto.oldHalaqaId)
-            return oldHalaqaEnrollmentExists;
-
-          let newEnrollmentExists = await tx.enrollments.findFirst({
+          const oldEnrollment = await tx.enrollments.findFirst({
             where: {
-              studentId: studentId,
-              halaqaId: dto.newHalaqaId,
+              studentId,
+              halaqaId: dto.oldHalaqaId,
               endedAt: null,
+              halaqa: this.teaches(actorId, scope),
             },
+            select: { id: true },
           });
+          if (!oldEnrollment)
+            throw new NotFoundException('الطالب ليس في هذه الحلقة الآن');
 
-          if (!newEnrollmentExists)
-            newEnrollmentExists = await tx.enrollments.create({
-              data: {
-                studentId: studentId,
-                halaqaId: dto.newHalaqaId,
-              },
-            });
+          const newHalaqa = await tx.halaqas.findFirst({
+            where: {
+              id: dto.newHalaqaId,
+              archivedAt: null,
+              ...this.teaches(actorId, scope),
+            },
+            select: { id: true },
+          });
+          if (!newHalaqa)
+            throw new NotFoundException('الحلقة الجديدة غير موجودة أو مؤرشفة');
+          if (dto.newHalaqaId === dto.oldHalaqaId) return;
+
+          const newEnrollment =
+            (await tx.enrollments.findFirst({
+              where: { studentId, halaqaId: dto.newHalaqaId, endedAt: null },
+              select: { id: true },
+            })) ??
+            (await tx.enrollments.create({
+              data: { studentId, halaqaId: dto.newHalaqaId },
+              select: { id: true },
+            }));
           await tx.enrollments.update({
-            where: { id: oldHalaqaEnrollmentExists.id },
+            where: { id: oldEnrollment.id },
             data: { endedAt: new Date() },
           });
           await tx.halaqaTransfers.create({
             data: {
-              studentId: studentId,
+              studentId,
               fromHalaqaId: dto.oldHalaqaId,
               toHalaqaId: dto.newHalaqaId,
               actingStaffId: actorId,
@@ -192,19 +157,31 @@ export class StudentsService {
           await tx.auditEvents.create({
             data: {
               actionType: AuditAction.STUDENT_MOVED,
-              targetId: newEnrollmentExists.id,
               targetType: AuditTarget.ENROLLMENT,
-              actorId: actorId,
+              targetId: newEnrollment.id,
+              actorId,
               isSuccess: true,
             },
           });
-          return newEnrollmentExists;
+          // Placing the student is what approves the request.
+          await tx.termRegistrations.updateMany({
+            where: { studentId, status: RegistrationStatus.PENDING },
+            data: {
+              status: RegistrationStatus.APPROVED,
+              decidedById: actorId,
+              decidedAt: new Date(),
+            },
+          });
         },
         { isolationLevel: 'Serializable' },
-      );
-    } catch (error) {
-      rethrowWriteConflict(error);
-    }
+      )
+      .catch(rethrowWriteConflict);
+  }
+
+  private teaches(actorId: string, scope: ScopeType) {
+    return scope === ScopeType.CENTER_WIDE
+      ? {}
+      : { staffAssignments: { some: { staffId: actorId, endedAt: null } } };
   }
 
   // A teacher reaches only the students who are in their halaqas now.
@@ -279,6 +256,26 @@ export class StudentsService {
     );
     if (!link) throw new NotFoundException('ولي الأمر غير موجود');
     return { student, guardian: link.guardian };
+  }
+
+  // What the move and remove dialogs show.
+  async getStudentInHalaqa(
+    studentId: string,
+    halaqaId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    const student = await this.getStudent(studentId, actorId, scope);
+    const current = student.enrollments
+      .filter(({ endedAt }) => !endedAt)
+      .map(({ halaqa }) => halaqa);
+    const halaqa = current.find(
+      ({ id, staffAssignments }) =>
+        id === halaqaId &&
+        (scope === ScopeType.CENTER_WIDE || staffAssignments.length),
+    );
+    if (!halaqa) throw new NotFoundException('الطالب ليس في هذه الحلقة الآن');
+    return { student, halaqa, currentIds: current.map(({ id }) => id) };
   }
 
   async editStudentProfile(

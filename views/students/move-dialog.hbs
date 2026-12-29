@@ -1,0 +1,20 @@
+{{#> ui/dialog id="move-student" icon="users" heading="نقل الطالب إلى حلقة أخرى" description=student.fullName}}
+  {{#if halaqas.length}}
+    <form action="/students/move-student/{{student.id}}" method="post" hx-post="/students/move-student/{{student.id}}" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="space-y-4">
+      {{> ui/csrf}}
+      <div data-form-message></div>
+      <input type="hidden" name="oldHalaqaId" value="{{halaqa.id}}">
+      <p class="text-sm text-slate-600">من: <strong>{{halaqa.name}} · الفصل {{halaqa.term.termId}}</strong></p>
+      <label class="block text-sm font-bold">إلى
+        <select name="newHalaqaId" required class="mt-2 block min-h-11 w-full rounded-lg border border-[#a8dfdc] bg-[#f0faf9] p-3">
+          <option value="">اختر الحلقة</option>
+          {{#each halaqas}}<option value="{{id}}">{{name}} · الفصل {{term.termId}}</option>{{/each}}
+        </select>
+      </label>
+      <p class="text-sm leading-7 text-slate-600">يبقى حضوره في الحلقة القديمة محفوظًا.</p>
+      <div class="flex flex-wrap gap-3">{{> ui/submit label="نقل الطالب"}} {{> ui/cancel}}</div>
+    </form>
+  {{else}}
+    <p class="text-sm text-slate-600">لا توجد حلقة أخرى متاحة لك لنقل الطالب إليها.</p>
+  {{/if}}
+{{/ui/dialog}}
