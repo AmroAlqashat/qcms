@@ -25,6 +25,7 @@ import { GuardianDto } from './dto/guardian.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 import { moveStudent } from './dto/move-student.dto';
+import { TransactionIsolationLevel } from '../prisma/generated/internal/prismaNamespace';
 
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
@@ -58,6 +59,58 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
   ) {}
+
+  
+  async deleteEnrollment(
+    studentId: string,
+    halaqaId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          if (scope === ScopeType.ASSIGNED_CLASS) {
+            const halaqaAuth = await tx.staffClassAssignments.findFirst({
+              where: {halaqaId: halaqaId, staffId: actorId, endedAt: null},
+              select: { id: true }
+            });
+            if (!halaqaAuth)
+              throw new ForbiddenException('you may not perform this action');
+          }
+          
+          const halaqa = await tx.halaqas.findUnique({
+            where: { id: halaqaId, archivedAt: null },
+            select: { id: true },
+          });
+          const student = await tx.students.findUnique({
+            where: { id: studentId },
+            select: { id: true }
+          });
+          const enrollment = await tx.enrollments.findFirst({
+            where: { studentId: studentId, halaqaId: halaqaId },
+            orderBy: { endedAt: 'desc' },
+          })
+
+          if (!halaqa)
+            throw new NotFoundException('halaqa not found');
+          if (!student)
+            throw new NotFoundException('student not found');
+          if (!enrollment)
+            return ;
+          if(enrollment.endedAt === null)
+            await tx.enrollments.update({
+              where: { id: enrollment.id },
+              data: { endedAt: new Date() },
+            });
+          return enrollment;
+        },
+        { isolationLevel: TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      rethrowWriteConflict(error);
+    }
+  }
 
   async MoveStudent(
     studentId: string,

@@ -502,6 +502,7 @@ enum AuditAction {
   STUDENT_ASSIGNED
   STUDENT_UPDATED
   STUDENT_MOVED
+  ENROLLMENT_DELETED
 }
 
 enum AuditTarget {

@@ -177,4 +177,23 @@ export class StudentController {
       scope,
     );
   }
+
+  @Post('remove-student-from-halaqa/:student_id/:halaqa_id')
+  @Permission({
+    permission_action: 'delete',
+    permission_resource: 'enrollments',
+  })
+  async deleteEnrollment(
+    @Param('student_id') studentId: string,
+    @Param('halaqa_id') halaqaId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return await this.studentsService.deleteEnrollment(
+      studentId,
+      halaqaId,
+      actor.id,
+      scope,
+    );
+  }
 }
