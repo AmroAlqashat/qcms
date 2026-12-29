@@ -9,6 +9,7 @@ import {
   Render,
   Req,
   Res,
+  Scope,
   UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -35,6 +36,25 @@ export class ActivitiesController {
     private readonly activitiesService: ActivitiesService,
     private readonly authorizationService: AuthorizationService,
   ) {}
+
+  @Post('register-a-halaqa-in-an-activity/:activityId/:halaqaId')
+  @Permission({
+    permission_action: 'create',
+    permission_resource: 'activity_participants'
+  })
+  async registerHalaqaInActivity(
+    @Param('activityId') activitId: string,
+    @Param('halaqaId') halaqaId: string,
+    @CurrentUser() actor: {id: string},
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ){
+    await this.activitiesService.registerHalaqa(
+      activitId,
+      halaqaId,
+      actor.id,
+      scope,
+    );
+  }
 
   @Get()
   @Permission({
