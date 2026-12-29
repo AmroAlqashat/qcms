@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -120,6 +121,35 @@ export class RegistrationsController {
     };
   }
 
+  @Get('place-in-halaqa/:halaqaId')
+  @Permission({
+    permission_resource: 'enrollments',
+    permission_action: 'create',
+  })
+  @Render('registrations/place-in-halaqa-dialog')
+  async showPlaceInHalaqaDialog(
+    @Param('halaqaId', ParseUUIDPipe) halaqaId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const [halaqas, pending] = await Promise.all([
+      this.halaqasService.getHalaqaOptions(actor.id, scope),
+      this.registrationsService.getPendingStudents(),
+    ]);
+    const halaqa = halaqas.find(({ id }) => id === halaqaId);
+    if (!halaqa) throw new NotFoundException('الحلقة غير موجودة أو مؤرشفة');
+    return {
+      halaqa,
+      pending: pending.map(({ student }) => ({
+        id: student.id,
+        fullName: student.fullName,
+        birthDateLabel: birthDateLabel(student.dateOfBirth),
+      })),
+      activeNav: 'halaqas',
+      sectionTitle: halaqa.name,
+    };
+  }
+
   @Get('reject/:id')
   @Permission({
     permission_resource: 'term_registrations',
@@ -158,6 +188,12 @@ export class RegistrationsController {
       },
       submittedLabel: dayLabel(submittedAt),
       decidedLabel: decidedAt && dayLabel(decidedAt),
+      canViewStudent: await this.authorizationService.hasPermission(
+        actor.id,
+        'students',
+        'read',
+        ScopeType.CENTER_WIDE,
+      ),
       canPlace: isPending && (await this.canPlace(actor.id)),
       canReject:
         isPending &&

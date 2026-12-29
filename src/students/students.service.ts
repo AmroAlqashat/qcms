@@ -226,6 +226,61 @@ export class StudentsService {
         };
   }
 
+  async getStudent(studentId: string, actorId: string, scope: ScopeType) {
+    const student = await this.prisma.students.findFirst({
+      where: { id: studentId, ...this.visibility(actorId, scope) },
+      select: {
+        id: true,
+        fullName: true,
+        dateOfBirth: true,
+        studentPhone: true,
+        school: true,
+        specialCaseNotes: true,
+        createdAt: true,
+        studentNat: true,
+        guardianLinks: {
+          select: { guardian: true },
+          orderBy: { guardian: { fullName: 'asc' } },
+        },
+        enrollments: {
+          orderBy: { enrolledAt: 'desc' },
+          select: {
+            enrolledAt: true,
+            endedAt: true,
+            halaqa: {
+              select: {
+                id: true,
+                name: true,
+                archivedAt: true,
+                term: { select: { termId: true } },
+                staffAssignments: {
+                  where: { staffId: actorId, endedAt: null },
+                  select: { id: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!student) throw new NotFoundException('الطالب غير موجود');
+    return student;
+  }
+
+  async getStudentGuardian(
+    studentId: string,
+    guardianId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    const student = await this.getStudent(studentId, actorId, scope);
+    const link = student.guardianLinks.find(
+      ({ guardian }) => guardian.id === guardianId,
+    );
+    if (!link) throw new NotFoundException('ولي الأمر غير موجود');
+    return { student, guardian: link.guardian };
+  }
+
   async editStudentProfile(
     studentId: string,
     dto: editStudentProfile,

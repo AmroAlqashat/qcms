@@ -1,0 +1,19 @@
+{{#> ui/dialog id="place-in-halaqa" icon="users" heading="وضع طالب في الحلقة" description=halaqa.name}}
+  {{#if pending.length}}
+    <form method="post" action="/students/assign-student-to-halaqa" class="space-y-4">
+      {{> ui/csrf}}
+      <input type="hidden" name="halaqaId" value="{{halaqa.id}}">
+      <input type="hidden" name="from" value="halaqa">
+      <label class="block text-sm font-bold">الطالب
+        <select name="studentId" required class="mt-2 block min-h-11 w-full rounded-lg border border-[#a8dfdc] bg-[#f0faf9] p-3">
+          <option value="">اختر الطالب</option>
+          {{#each pending}}<option value="{{id}}">{{fullName}} · {{birthDateLabel}}</option>{{/each}}
+        </select>
+      </label>
+      <p class="text-sm text-slate-600">يظهر هنا الطلاب بانتظار القرار. وضع الطالب في الحلقة يعني قبول طلبه.</p>
+      <div class="flex flex-wrap gap-3">{{> ui/submit label="وضع في الحلقة"}} {{> ui/cancel}}</div>
+    </form>
+  {{else}}
+    <p class="text-sm text-slate-600">لا يوجد طلاب بانتظار القرار.</p>
+  {{/if}}
+{{/ui/dialog}}

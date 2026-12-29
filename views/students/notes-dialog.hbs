@@ -1,0 +1,11 @@
+{{#> ui/dialog id="notes-dialog" icon="edit" heading="تعديل الملاحظات الخاصة" description=student.fullName}}
+  <form action="/students/{{student.id}}/special-case-notes" method="post" hx-post="/students/{{student.id}}/special-case-notes" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="space-y-4">
+    {{> ui/csrf}}
+    <div data-form-message></div>
+    <label class="block text-sm font-bold">الملاحظات
+      <textarea name="specialCaseNotes" maxlength="5000" rows="6" class="mt-2 block w-full rounded-lg border border-[#a8dfdc] bg-[#f0faf9] p-3 font-normal leading-7">{{student.specialCaseNotes}}</textarea>
+    </label>
+    <p class="text-sm text-slate-600">اترك الحقل فارغًا لحذف الملاحظات.</p>
+    <div class="flex flex-wrap gap-3">{{> ui/submit label="حفظ"}} {{> ui/cancel}}</div>
+  </form>
+{{/ui/dialog}}

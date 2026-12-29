@@ -4,10 +4,24 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Post,
   Redirect,
   Render,
+  Req,
+  Res,
+  UseFilters,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthorizationService } from '../authorization/authorization.service';
+import { COUNTRIES } from '../common/countries';
+import { HalaqasService } from '../halaqas/halaqas.service';
+import {
+  birthDateLabel,
+  dayLabel,
+  nationalityLabel,
+} from '../registrations/helpers/registration-view';
+import { StudentFormErrorFilter } from './filters/student-form-error.filter';
 import { StudentsService } from './students.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { RegisterStudentDto } from './dto/register-student.dto';
@@ -24,7 +38,11 @@ import { moveStudent } from './dto/move-student.dto';
 
 @Controller('students')
 export class StudentController {
-  constructor(private readonly studentsService: StudentsService) {}
+  constructor(
+    private readonly studentsService: StudentsService,
+    private readonly halaqasService: HalaqasService,
+    private readonly authorizationService: AuthorizationService,
+  ) {}
   @Post('registration/lookup')
   @Public()
   @HttpCode(200)
@@ -48,6 +66,221 @@ export class StudentController {
     return { message: 'تم استلام طلب التسجيل' };
   }
 
+  @Get(':id')
+  @Permission({
+    permission_action: 'read',
+    permission_resource: 'students',
+  })
+  @Render('students/detail')
+  async showStudent(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const { enrollments, guardianLinks, specialCaseNotes, ...student } =
+      await this.studentsService.getStudent(studentId, actor.id, scope);
+    const permissionKeys = await this.authorizationService.getPermissionKeys(
+      actor.id,
+    );
+    const isInMyHalaqa = enrollments.some(
+      ({ endedAt, halaqa }) =>
+        !endedAt && !halaqa.archivedAt && halaqa.staffAssignments.length > 0,
+    );
+    // Each part of the page opens with its own permission.
+    const can = (resource: string, action: string) =>
+      permissionKeys.has(`${resource}:${action}:CENTER_WIDE`) ||
+      (isInMyHalaqa &&
+        permissionKeys.has(`${resource}:${action}:ASSIGNED_CLASS`));
+    const canViewGuardians = can('guardians', 'read');
+    const canViewNotes = can('special_case_notes', 'read');
+    const canViewHalaqas = can('enrollments', 'read');
+    return {
+      student: {
+        ...student,
+        birthDateLabel: birthDateLabel(student.dateOfBirth),
+        createdLabel: dayLabel(student.createdAt),
+        nationalityLabel: nationalityLabel(student.studentNat.nationality),
+      },
+      guardians: canViewGuardians
+        ? guardianLinks.map(({ guardian }) => guardian)
+        : [],
+      specialCaseNotes: canViewNotes ? specialCaseNotes : null,
+      halaqas: canViewHalaqas
+        ? enrollments.map(({ halaqa, enrolledAt, endedAt }) => ({
+            name: halaqa.name,
+            termId: halaqa.term.termId,
+            isCurrent: !endedAt && !halaqa.archivedAt,
+            enrolledLabel: dayLabel(enrolledAt),
+            endedLabel: endedAt && dayLabel(endedAt),
+          }))
+        : [],
+      canViewGuardians,
+      canViewNotes,
+      canViewHalaqas,
+      canEdit: can('students', 'update'),
+      canEditNotes: can('special_case_notes', 'update'),
+      canAddGuardian: can('guardian_student_links', 'create'),
+      canEditGuardian: can('guardians', 'update'),
+      canRemoveGuardian: can('guardian_student_links', 'delete'),
+      canPlace: can('enrollments', 'create'),
+      title: student.fullName,
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/edit')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'students',
+  })
+  @Render('students/edit')
+  async showEditStudent(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const student = await this.studentsService.getStudent(
+      studentId,
+      actor.id,
+      scope,
+    );
+    return {
+      student: {
+        ...student,
+        dateOfBirth: student.dateOfBirth.toISOString().slice(0, 10),
+      },
+      countries: COUNTRIES,
+      today: new Date().toISOString().slice(0, 10),
+      title: `تعديل بيانات ${student.fullName}`,
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/place')
+  @Permission({
+    permission_action: 'create',
+    permission_resource: 'enrollments',
+  })
+  @Render('registrations/place-dialog')
+  async showPlaceDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const [student, halaqas] = await Promise.all([
+      this.studentsService.getStudent(studentId, actor.id, scope),
+      this.halaqasService.getHalaqaOptions(actor.id, scope),
+    ]);
+    const current = student.enrollments
+      .filter(({ endedAt }) => !endedAt)
+      .map(({ halaqa }) => halaqa.id);
+    return {
+      student,
+      halaqas: halaqas.filter(({ id }) => !current.includes(id)),
+      from: 'student',
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/special-case-notes')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'special_case_notes',
+  })
+  @Render('students/notes-dialog')
+  async showNotesDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return {
+      student: await this.studentsService.getStudent(
+        studentId,
+        actor.id,
+        scope,
+      ),
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/guardians/new')
+  @Permission({
+    permission_action: 'create',
+    permission_resource: 'guardian_student_links',
+  })
+  @Render('students/guardian-dialog')
+  async showAddGuardianDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return {
+      student: await this.studentsService.getStudent(
+        studentId,
+        actor.id,
+        scope,
+      ),
+      heading: 'إضافة ولي أمر',
+      formAction: `/students/${studentId}/guardians`,
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/guardians/:guardianId/edit')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'guardians',
+  })
+  @Render('students/guardian-dialog')
+  async showEditGuardianDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @Param('guardianId', ParseUUIDPipe) guardianId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return {
+      ...(await this.studentsService.getStudentGuardian(
+        studentId,
+        guardianId,
+        actor.id,
+        scope,
+      )),
+      heading: 'تعديل ولي الأمر',
+      formAction: `/students/${studentId}/guardians/${guardianId}/edit`,
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
+  @Get(':id/guardians/:guardianId/delete')
+  @Permission({
+    permission_action: 'delete',
+    permission_resource: 'guardian_student_links',
+  })
+  @Render('students/remove-guardian-dialog')
+  async showRemoveGuardianDialog(
+    @Param('id', ParseUUIDPipe) studentId: string,
+    @Param('guardianId', ParseUUIDPipe) guardianId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return {
+      ...(await this.studentsService.getStudentGuardian(
+        studentId,
+        guardianId,
+        actor.id,
+        scope,
+      )),
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
+  }
+
   @Post('assign-student-to-halaqa')
   @Redirect('/registrations/pending', 303)
   @Permission({
@@ -65,6 +298,8 @@ export class StudentController {
       actor.id,
       scope,
     );
+    if (dto.from === 'student') return { url: `/students/${dto.studentId}` };
+    if (dto.from === 'halaqa') return { url: `/halaqas/${dto.halaqaId}` };
   }
 
   @Post('edit-student-profile/:id')
@@ -72,11 +307,14 @@ export class StudentController {
     permission_action: 'update',
     permission_resource: 'students',
   })
+  @UseFilters(StudentFormErrorFilter)
   async editStudentProfile(
     @Body() dto: editStudentProfile,
     @CurrentUser() actor: { id: string },
     @Param('id') studentId: string,
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
     await this.studentsService.editStudentProfile(
       studentId,
@@ -84,6 +322,7 @@ export class StudentController {
       actor.id,
       scope,
     );
+    this.backToStudent(request, response, studentId);
   }
 
   @Post(':id/special-case-notes')
@@ -91,11 +330,14 @@ export class StudentController {
     permission_action: 'update',
     permission_resource: 'special_case_notes',
   })
+  @UseFilters(StudentFormErrorFilter)
   async updateSpecialCaseNotes(
     @Param('id') studentId: string,
     @Body() dto: SpecialCaseNotesDto,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
     await this.studentsService.updateSpecialCaseNotes(
       studentId,
@@ -103,6 +345,7 @@ export class StudentController {
       actor.id,
       scope,
     );
+    this.backToStudent(request, response, studentId);
   }
 
   @Post(':id/guardians')
@@ -110,13 +353,17 @@ export class StudentController {
     permission_action: 'create',
     permission_resource: 'guardian_student_links',
   })
+  @UseFilters(StudentFormErrorFilter)
   async addGuardian(
     @Param('id') studentId: string,
     @Body() dto: GuardianDto,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
     await this.studentsService.addGuardian(studentId, dto, actor.id, scope);
+    this.backToStudent(request, response, studentId);
   }
 
   @Post(':id/guardians/:guardianId/edit')
@@ -124,12 +371,15 @@ export class StudentController {
     permission_action: 'update',
     permission_resource: 'guardians',
   })
+  @UseFilters(StudentFormErrorFilter)
   async updateGuardian(
     @Param('id') studentId: string,
     @Param('guardianId') guardianId: string,
     @Body() dto: GuardianDto,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
     await this.studentsService.updateGuardian(
       studentId,
@@ -138,6 +388,7 @@ export class StudentController {
       actor.id,
       scope,
     );
+    this.backToStudent(request, response, studentId);
   }
 
   @Post(':id/guardians/:guardianId/delete')
@@ -145,11 +396,14 @@ export class StudentController {
     permission_action: 'delete',
     permission_resource: 'guardian_student_links',
   })
+  @UseFilters(StudentFormErrorFilter)
   async removeGuardian(
     @Param('id') studentId: string,
     @Param('guardianId') guardianId: string,
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
   ) {
     await this.studentsService.removeGuardian(
       studentId,
@@ -157,6 +411,7 @@ export class StudentController {
       actor.id,
       scope,
     );
+    this.backToStudent(request, response, studentId);
   }
 
   @Post('move-student/:id')
@@ -195,5 +450,14 @@ export class StudentController {
       actor.id,
       scope,
     );
+  }
+
+  private backToStudent(request: Request, response: Response, id: string) {
+    const location = `/students/${id}`;
+    if (request.get('HX-Request') === 'true') {
+      response.setHeader('HX-Redirect', location).status(204).send();
+      return;
+    }
+    response.redirect(303, location);
   }
 }

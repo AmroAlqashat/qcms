@@ -8,6 +8,7 @@
       {{else if (eq registration.status "APPROVED")}}<span class="rounded-full bg-[#e7f6ef] px-3 py-1 text-[#1f7a4d]">مقبول</span>
       {{else}}<span class="rounded-full bg-red-50 px-3 py-1 text-red-700">مرفوض</span>{{/if}}
       <span class="font-normal text-slate-600">أُرسل {{submittedLabel}}</span>
+      {{#if canViewStudent}}<a href="/students/{{student.id}}" class="ms-auto inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#a8dfdc] px-4 text-sm text-[#287a73] hover:bg-[#f0faf9]">{{> ui/icon name="user" class="h-4 w-4"}}ملف الطالب</a>{{/if}}
     </div>
   </header>
   <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

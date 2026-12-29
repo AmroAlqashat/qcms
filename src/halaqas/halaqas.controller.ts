@@ -194,6 +194,7 @@ export class HalaqasController {
       sectionTitle: halaqa.name,
       canEdit,
       canViewAttendance: await this.permitsAttendance(actor.id, id, 'read'),
+      canPlaceStudent: !archived && (await this.permitsPlacing(actor.id, id)),
       lastSessionDate: archived
         ? await this.halaqasService.getLastSessionDate(id)
         : null,
@@ -389,6 +390,16 @@ export class HalaqasController {
       )) &&
         (await this.halaqasService.isAssigned(actorId, id))) ||
       (await this.halaqasService.isDelegated(actorId, id, action))
+    );
+  }
+
+  private async permitsPlacing(actorId: string, id: string) {
+    const permissionKeys =
+      await this.authorizationService.getPermissionKeys(actorId);
+    return (
+      permissionKeys.has('enrollments:create:CENTER_WIDE') ||
+      (permissionKeys.has('enrollments:create:ASSIGNED_CLASS') &&
+        (await this.halaqasService.isAssigned(actorId, id)))
     );
   }
 

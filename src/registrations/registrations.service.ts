@@ -28,7 +28,7 @@ export class RegistrationsService {
         id: true,
         submittedAt: true,
         student: {
-          select: { fullName: true, dateOfBirth: true, school: true },
+          select: { id: true, fullName: true, dateOfBirth: true, school: true },
         },
       },
     });
@@ -104,6 +104,7 @@ export class RegistrationsService {
           formAnswers: true,
           student: {
             select: {
+              id: true,
               fullName: true,
               dateOfBirth: true,
               studentPhone: true,

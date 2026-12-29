@@ -25,6 +25,11 @@
           {{> ui/icon name="check" class="h-4 w-4"}}الحضور
         </a>
       {{/if}}
+      {{#if canPlaceStudent}}
+        <a href="/registrations/place-in-halaqa/{{halaqa.id}}" hx-get="/registrations/place-in-halaqa/{{halaqa.id}}" hx-target="#modal-root" aria-haspopup="dialog" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] px-4 py-2 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
+          {{> ui/icon name="plus" class="h-4 w-4"}}وضع طالب في الحلقة
+        </a>
+      {{/if}}
       {{#if canEdit}}
         <a href="/halaqas/{{halaqa.id}}/edit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] px-4 py-2 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
           {{> ui/icon name="edit" class="h-4 w-4"}}تعديل الحلقة
