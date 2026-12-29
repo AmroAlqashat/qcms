@@ -1,4 +1,9 @@
 <section class="mx-auto max-w-6xl space-y-5">
+  {{#if navigationPermissions.canViewStudents}}
+  <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2" href="/students">
+    {{> ui/icon name="arrow" class="h-4 w-4"}}الطلاب
+  </a>
+  {{/if}}
   <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5">
     <div>
       <h1 class="break-words text-2xl font-extrabold">{{student.fullName}}</h1>

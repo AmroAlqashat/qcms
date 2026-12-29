@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Redirect,
   Render,
   Req,
@@ -26,6 +27,7 @@ import { StudentsService } from './students.service';
 import { Public } from '../auth/decorators/route-access.decorator';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
+import { FilteredStudentsDto } from './dto/filter-students.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { AssignStudentToHalaqa } from './dto/assign-student-to-halaqa.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -64,6 +66,91 @@ export class StudentController {
   async register(@Body() dto: RegisterStudentDto) {
     await this.studentsService.register(dto);
     return { message: 'تم استلام طلب التسجيل' };
+  }
+
+  @Get()
+  @Permission({
+    permission_action: 'read',
+    permission_resource: 'students',
+  })
+  @Render('students/list')
+  async showStudents(
+    @Query() filterDto: FilteredStudentsDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const permissionKeys = await this.authorizationService.getPermissionKeys(
+      actor.id,
+    );
+    const scopeOf = (permission: string) =>
+      [ScopeType.CENTER_WIDE, ScopeType.ASSIGNED_CLASS].find((item) =>
+        permissionKeys.has(`${permission}:${item}`),
+      ) ?? null;
+    const halaqasScope = scopeOf('enrollments:read');
+    const guardiansScope = scopeOf('guardians:read');
+    const halaqas = halaqasScope
+      ? await this.halaqasService.getHalaqaOptions(actor.id, halaqasScope)
+      : [];
+    const { status, searchField = '', page = 1 } = filterDto;
+    const halaqaId =
+      halaqas.find(({ id }) => id === filterDto.halaqaId)?.id ?? '';
+    const { students, pages, allCount, activeCount } =
+      await this.studentsService.getStudents(
+        { ...filterDto, halaqaId },
+        actor.id,
+        scope,
+        guardiansScope,
+      );
+    const link = (to: number) =>
+      `/students?${new URLSearchParams({ ...(status && { status }), searchField, halaqaId, page: String(to) })}`;
+    return {
+      students: students.map(({ enrollments, guardianLinks, ...student }) => {
+        const isMine = enrollments.some(
+          ({ halaqa }) => halaqa.staffAssignments.length > 0,
+        );
+        const canSee = (permissionScope: ScopeType | null) =>
+          permissionScope === ScopeType.CENTER_WIDE ||
+          (permissionScope === ScopeType.ASSIGNED_CLASS && isMine);
+        return {
+          id: student.id,
+          fullName: student.fullName,
+          identity:
+            student.studentNat.nationalId ?? student.studentNat.passportNumber,
+          isActive: enrollments.length > 0,
+          halaqas: canSee(halaqasScope)
+            ? enrollments.map(({ halaqa }) => halaqa.name).join('، ')
+            : '',
+          guardian: canSee(guardiansScope) ? guardianLinks[0]?.guardian : null,
+        };
+      }),
+      // A teacher's students are all active.
+      tabs:
+        scope === ScopeType.CENTER_WIDE
+          ? [
+              { label: 'الكل', count: allCount },
+              { status: 'active', label: 'نشط', count: activeCount },
+              {
+                status: 'inactive',
+                label: 'غير نشط',
+                count: allCount - activeCount,
+              },
+            ].map((tab) => ({ ...tab, isCurrent: tab.status === status }))
+          : [],
+      halaqas: halaqas.map((halaqa) => ({
+        ...halaqa,
+        isSelected: halaqa.id === halaqaId,
+      })),
+      status,
+      searchField,
+      isFiltered: !!(searchField || halaqaId),
+      canViewHalaqas: !!halaqasScope,
+      canViewGuardians: !!guardiansScope,
+      previous: page > 1 ? link(page - 1) : null,
+      next: page < pages ? link(page + 1) : null,
+      title: 'الطلاب',
+      activeNav: 'students',
+      sectionTitle: 'الطلاب',
+    };
   }
 
   @Get(':id')

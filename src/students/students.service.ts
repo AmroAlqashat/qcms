@@ -21,10 +21,12 @@ import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { GuardianDto } from './dto/guardian.dto';
+import { FilteredStudentsDto } from './dto/filter-students.dto';
 import { LookupStudentDto } from './dto/lookup-student.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 import { moveStudent } from './dto/move-student.dto';
 
+const PAGE_SIZE = 20;
 const PURPOSE = BuiltInFormPurpose.STUDENT_REGISTRATION;
 
 function dateOfBirthInAmman(value: string | Date): Date {
@@ -201,6 +203,111 @@ export class StudentsService {
             },
           },
         };
+  }
+
+  // Active means in a halaqa now that isn't archived.
+  async getStudents(
+    filterDto: FilteredStudentsDto,
+    actorId: string,
+    scope: ScopeType,
+    guardiansScope: ScopeType | null,
+  ) {
+    const { status, halaqaId, page = 1 } = filterDto;
+    const search = filterDto.searchField?.trim();
+    const active: Prisma.StudentsWhereInput = {
+      enrollments: { some: { endedAt: null, halaqa: { archivedAt: null } } },
+    };
+    // New students stay in the registration requests until they are placed.
+    const all: Prisma.StudentsWhereInput = {
+      AND: [this.visibility(actorId, scope), { enrollments: { some: {} } }],
+    };
+    const where: Prisma.StudentsWhereInput = {
+      AND: [
+        all,
+        ...(status === 'active' ? [active] : []),
+        ...(status === 'inactive' ? [{ NOT: active }] : []),
+        ...(halaqaId
+          ? [{ enrollments: { some: { halaqaId, endedAt: null } } }]
+          : []),
+        ...(search
+          ? [
+              {
+                OR: [
+                  {
+                    fullName: {
+                      contains: search,
+                      mode: Prisma.QueryMode.insensitive,
+                    },
+                  },
+                  { studentNat: { nationalId: { contains: search } } },
+                  { studentNat: { passportNumber: { contains: search } } },
+                  ...(guardiansScope
+                    ? [
+                        {
+                          AND: [
+                            this.visibility(actorId, guardiansScope),
+                            {
+                              guardianLinks: {
+                                some: {
+                                  guardian: {
+                                    primaryPhone: { contains: search },
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      ]
+                    : []),
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+    const [students, total, allCount, activeCount] = await Promise.all([
+      this.prisma.students.findMany({
+        where,
+        orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        select: {
+          id: true,
+          fullName: true,
+          studentNat: true,
+          guardianLinks: {
+            select: {
+              guardian: { select: { fullName: true, primaryPhone: true } },
+            },
+            orderBy: { guardian: { fullName: 'asc' } },
+          },
+          enrollments: {
+            where: { endedAt: null, halaqa: { archivedAt: null } },
+            orderBy: { halaqa: { name: 'asc' } },
+            select: {
+              halaqa: {
+                select: {
+                  name: true,
+                  staffAssignments: {
+                    where: { staffId: actorId, endedAt: null },
+                    select: { id: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.students.count({ where }),
+      this.prisma.students.count({ where: all }),
+      this.prisma.students.count({ where: { AND: [all, active] } }),
+    ]);
+    return {
+      students,
+      pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      allCount,
+      activeCount,
+    };
   }
 
   async getStudent(studentId: string, actorId: string, scope: ScopeType) {
@@ -697,96 +804,93 @@ export class StudentsService {
     }
 
     try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const existingIdentity = await tx.studentNatIds.findFirst({
-            where: identity,
-            include: { student: true },
-          });
-
-          let studentId = existingIdentity?.student?.id;
-          let guardianId: string;
-
-          if (!studentId) {
-            const existingGaurdian = await tx.guardians.findFirst({
-              where: { primaryPhone: guardianPrimaryPhone },
+      return await this.prisma
+        .$transaction(
+          async (tx) => {
+            const existingIdentity = await tx.studentNatIds.findFirst({
+              where: identity,
+              include: { student: true },
             });
-            if (existingGaurdian?.id) {
-              guardianId = existingGaurdian?.id;
-              await tx.guardians.update({
-                where: { id: guardianId },
+
+            let studentId = existingIdentity?.student?.id;
+
+            if (!studentId) {
+              // A guardian we already have is linked as is: this form is public.
+              const guardian =
+                (await tx.guardians.findFirst({
+                  where: { primaryPhone: guardianPrimaryPhone },
+                  select: { id: true },
+                })) ??
+                (await tx.guardians.create({
+                  data: {
+                    fullName: guardianName,
+                    primaryPhone: guardianPrimaryPhone,
+                    secondaryPhone: guardianSecondaryPhone,
+                  },
+                  select: { id: true },
+                }));
+
+              const studentNatId = await tx.studentNatIds.create({
+                data: identity,
+                select: { id: true },
+              });
+
+              const student = await tx.students.create({
                 data: {
-                  fullName: guardianName,
-                  secondaryPhone: guardianSecondaryPhone,
+                  studentNatId: studentNatId.id,
+                  fullName: fullName.trim(),
+                  dateOfBirth: birthDate,
+                  studentPhone,
+                  school,
+                  specialCaseNotes: specialNeedsNote,
+                },
+                select: { id: true },
+              });
+              studentId = student.id;
+              await tx.guardianStudentLinks.create({
+                data: { guardianId: guardian.id, studentId: studentId },
+              });
+            } else if (studentPhone || school || specialNeedsNote) {
+              await tx.students.update({
+                where: { id: studentId },
+                data: {
+                  ...(studentPhone ? { studentPhone } : {}),
+                  ...(school ? { school } : {}),
+                  ...(specialNeedsNote
+                    ? {
+                        specialCaseNotes: [
+                          existingIdentity?.student?.specialCaseNotes,
+                          specialNeedsNote,
+                        ]
+                          .filter((note): note is string => Boolean(note))
+                          .join('\n'),
+                      }
+                    : {}),
                 },
               });
-            } else {
-              const guardian = await tx.guardians.create({
-                data: {
-                  fullName: guardianName,
-                  primaryPhone: guardianPrimaryPhone,
-                  secondaryPhone: guardianSecondaryPhone,
-                },
-              });
-              guardianId = guardian.id;
             }
-
-            const studentNatId = await tx.studentNatIds.create({
-              data: identity,
+            // Sent again: update the waiting request and keep its place.
+            const waiting = await tx.termRegistrations.findFirst({
+              where: { studentId, status: RegistrationStatus.PENDING },
+              orderBy: { submittedAt: 'asc' },
               select: { id: true },
             });
-
-            const student = await tx.students.create({
+            if (waiting)
+              return tx.termRegistrations.update({
+                where: { id: waiting.id },
+                data: { formAnswers: formAnswers as Prisma.InputJsonValue },
+              });
+            return tx.termRegistrations.create({
               data: {
-                studentNatId: studentNatId.id,
-                fullName: fullName.trim(),
-                dateOfBirth: birthDate,
-                studentPhone,
-                school,
-                specialCaseNotes: specialNeedsNote,
-              },
-              select: { id: true },
-            });
-            studentId = student.id;
-            await tx.guardianStudentLinks.create({
-              data: { guardianId: guardianId, studentId: studentId },
-            });
-          } else if (studentPhone || school || specialNeedsNote) {
-            await tx.students.update({
-              where: { id: studentId },
-              data: {
-                ...(studentPhone ? { studentPhone } : {}),
-                ...(school ? { school } : {}),
-                ...(specialNeedsNote
-                  ? {
-                      specialCaseNotes: [
-                        existingIdentity?.student?.specialCaseNotes,
-                        specialNeedsNote,
-                      ]
-                        .filter((note): note is string => Boolean(note))
-                        .join('\n'),
-                    }
-                  : {}),
+                studentId,
+                status: 'PENDING',
+                formAnswers: formAnswers as Prisma.InputJsonValue,
               },
             });
-            await tx.guardians.updateMany({
-              where: { primaryPhone: guardianPrimaryPhone },
-              data: {
-                secondaryPhone: guardianSecondaryPhone,
-                fullName: guardianName,
-              },
-            });
-          }
-          return tx.termRegistrations.create({
-            data: {
-              studentId,
-              status: 'PENDING',
-              formAnswers: formAnswers as Prisma.InputJsonValue,
-            },
-          });
-        },
-        { isolationLevel: 'Serializable' },
-      );
+          },
+          { isolationLevel: 'Serializable' },
+        )
+        .catch(rethrowWriteConflict);
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002') {

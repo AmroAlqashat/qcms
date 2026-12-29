@@ -1,0 +1,61 @@
+<section class="mx-auto max-w-6xl space-y-5">
+  <header>
+    <h1 class="text-3xl font-extrabold">الطلاب</h1>
+    <p class="mt-2 text-sm text-slate-600">الطالب نشط ما دام في حلقة غير مؤرشفة. الطلاب الجدد يظهرون هنا بعد وضعهم في حلقة.</p>
+  </header>
+  <div class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+    {{#if tabs.length}}
+    <nav aria-label="حالة الطلاب" class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm">
+      {{#each tabs}}
+        <a href="/students{{#if status}}?status={{status}}{{/if}}" {{#if isCurrent}}aria-current="page"{{/if}}
+          class="inline-flex min-h-10 items-center rounded-lg px-4 {{#if isCurrent}}bg-white font-bold shadow-sm{{else}}text-slate-600 hover:bg-white/60{{/if}}">{{label}} ({{count}})</a>
+      {{/each}}
+    </nav>
+    {{/if}}
+    <form action="/students" method="get" class="flex w-full flex-wrap gap-2 sm:w-auto">
+      {{#if status}}<input type="hidden" name="status" value="{{status}}">{{/if}}
+      {{#if halaqas.length}}
+      <select name="halaqaId" aria-label="الحلقة" class="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm sm:w-48">
+        <option value="">كل الحلقات</option>
+        {{#each halaqas}}<option value="{{id}}" {{#if isSelected}}selected{{/if}}>{{name}} · الفصل {{term.termId}}</option>{{/each}}
+      </select>
+      {{/if}}
+      <input type="search" name="searchField" value="{{searchField}}" maxlength="100" aria-label="ابحث بالاسم أو رقم الهوية{{#if canViewGuardians}} أو هاتف ولي الأمر{{/if}}" placeholder="الاسم أو رقم الهوية{{#if canViewGuardians}} أو الهاتف{{/if}}"
+        class="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm sm:w-64">
+      {{> ui/submit label="بحث"}}
+    </form>
+  </div>
+  {{#if students.length}}
+    <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <table class="w-full min-w-[720px] text-sm">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th scope="col" class="px-5 py-4 text-start font-normal">الطالب</th>
+            <th scope="col" class="px-3 py-4 text-start font-normal">رقم الهوية</th>
+            {{#if canViewHalaqas}}<th scope="col" class="px-3 py-4 text-start font-normal">الحلقات الحالية</th>{{/if}}
+            {{#if canViewGuardians}}<th scope="col" class="px-3 py-4 text-start font-normal">ولي الأمر</th>{{/if}}
+            <th scope="col" class="px-3 py-4 text-start font-normal">الحالة</th>
+            <th scope="col" class="px-5 py-4"><span class="sr-only">إجراءات</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {{#each students}}
+            <tr>
+              <th scope="row" class="px-5 py-4 text-start font-bold">{{fullName}}</th>
+              <td class="px-3 py-4"><bdi>{{identity}}</bdi></td>
+              {{#if ../canViewHalaqas}}<td class="px-3 py-4">{{#if halaqas}}{{halaqas}}{{else}}—{{/if}}</td>{{/if}}
+              {{#if ../canViewGuardians}}<td class="px-3 py-4">{{#if guardian}}{{guardian.fullName}}<span class="mt-1 block text-xs text-slate-600"><bdi>{{guardian.primaryPhone}}</bdi></span>{{else}}—{{/if}}</td>{{/if}}
+              <td class="px-3 py-4"><span class="whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold {{#if isActive}}bg-[#f0faf9] text-[#287a73]{{else}}bg-slate-100 text-slate-600{{/if}}">{{#if isActive}}نشط{{else}}غير نشط{{/if}}</span></td>
+              <td class="px-5 py-4 text-end"><a href="/students/{{id}}" aria-label="فتح صفحة {{fullName}}" class="inline-flex min-h-10 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">عرض</a></td>
+            </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  {{else}}
+    <p class="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center text-slate-600">{{#if isFiltered}}لا يوجد طالب بهذا البحث. <a class="font-bold underline" href="/students{{#if status}}?status={{status}}{{/if}}">مسح البحث</a>{{else}}لا يوجد طلاب هنا.{{/if}}</p>
+  {{/if}}
+  {{#if (or previous next)}}
+    <nav aria-label="الصفحات" class="flex gap-4 text-sm font-bold text-[#287a73]">{{#if previous}}<a href="{{previous}}">السابق</a>{{/if}}{{#if next}}<a href="{{next}}">التالي</a>{{/if}}</nav>
+  {{/if}}
+</section>
