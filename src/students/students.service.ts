@@ -10,6 +10,7 @@ import {
   AuditTarget,
   BuiltInFormPurpose,
   Prisma,
+  RegistrationStatus,
   ScopeType,
 } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -280,6 +281,15 @@ export class StudentsService {
               targetId: enrollment.id,
               actorId,
               isSuccess: true,
+            },
+          });
+          // Placing the student is what approves the request.
+          await tx.termRegistrations.updateMany({
+            where: { studentId, status: RegistrationStatus.PENDING },
+            data: {
+              status: RegistrationStatus.APPROVED,
+              decidedById: actorId,
+              decidedAt: new Date(),
             },
           });
         },

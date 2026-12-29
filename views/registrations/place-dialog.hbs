@@ -1,0 +1,18 @@
+{{#> ui/dialog id="place-student" icon="users" heading="وضع الطالب في حلقة" description=student.fullName}}
+  {{#if halaqas.length}}
+    <form method="post" action="/students/assign-student-to-halaqa" class="space-y-4">
+      {{> ui/csrf}}
+      <input type="hidden" name="studentId" value="{{student.id}}">
+      <label class="block text-sm font-bold">الحلقة
+        <select name="halaqaId" required class="mt-2 block min-h-11 w-full rounded-lg border border-[#a8dfdc] bg-[#f0faf9] p-3">
+          <option value="">اختر الحلقة</option>
+          {{#each halaqas}}<option value="{{id}}">{{name}} · الفصل {{term.termId}}</option>{{/each}}
+        </select>
+      </label>
+      <p class="text-sm text-slate-600">سيُقبل طلب الطالب عند وضعه في الحلقة.</p>
+      <div class="flex flex-wrap gap-3">{{> ui/submit label="وضع في الحلقة"}} {{> ui/cancel}}</div>
+    </form>
+  {{else}}
+    <p class="text-sm text-slate-600">لا توجد حلقات متاحة لك لوضع الطالب فيها.</p>
+  {{/if}}
+{{/ui/dialog}}

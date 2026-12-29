@@ -24,6 +24,7 @@ import { ActivitiesModule } from './activities/activities.module';
 import { FormsModule } from './forms/forms.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { StudentsModule } from './students/students.module';
+import { RegistrationsModule } from './registrations/registrations.module';
 import { DelegatesModule } from './delegates/delegates.module';
 import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-request.interceptor';
 
@@ -62,6 +63,7 @@ import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-r
     FormsModule,
     ApplicationsModule,
     StudentsModule,
+    RegistrationsModule,
     DelegatesModule,
   ],
   controllers: [AppController],

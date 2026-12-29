@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Redirect,
   Render,
 } from '@nestjs/common';
 import { StudentsService } from './students.service';
@@ -46,14 +47,8 @@ export class StudentController {
     return { message: 'تم استلام طلب التسجيل' };
   }
 
-  @Get('pending-students')
-  @Render('students/pending-students')
-  @Permission({ permission_resource: 'students', permission_action: 'read' })
-  async showPendingStudents() {
-    //show pending students. check permissions to show assign to a halaqa button
-  }
-
   @Post('assign-student-to-halaqa')
+  @Redirect('/registrations/pending', 303)
   @Permission({
     permission_action: 'create',
     permission_resource: 'enrollments',

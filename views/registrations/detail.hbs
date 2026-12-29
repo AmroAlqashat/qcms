@@ -1,0 +1,71 @@
+<section class="mx-auto max-w-6xl space-y-5">
+  <a href="/registrations" class="inline-flex min-h-11 items-center gap-2 text-sm text-[#287a73]">{{> ui/icon name="arrow" class="h-4 w-4"}}طلبات التسجيل</a>
+  <header class="rounded-2xl border border-slate-200 bg-white p-5">
+    <h1 class="text-2xl font-extrabold">{{student.fullName}}</h1>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold">
+      <span class="rounded-full bg-[#f0faf9] px-3 py-1 text-[#287a73]">{{#if student.isReturning}}مسجّل سابقًا{{else}}طالب جديد{{/if}}</span>
+      {{#if (eq registration.status "PENDING")}}<span class="rounded-full bg-[#fff4e0] px-3 py-1 text-[#92600c]">بانتظار القرار</span>
+      {{else if (eq registration.status "APPROVED")}}<span class="rounded-full bg-[#e7f6ef] px-3 py-1 text-[#1f7a4d]">مقبول</span>
+      {{else}}<span class="rounded-full bg-red-50 px-3 py-1 text-red-700">مرفوض</span>{{/if}}
+      <span class="font-normal text-slate-600">أُرسل {{submittedLabel}}</span>
+    </div>
+  </header>
+  <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div class="space-y-5">
+      <section class="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 class="mb-4 font-extrabold">بيانات الطالب</h2>
+        <dl class="grid gap-4 text-sm sm:grid-cols-2">
+          <div><dt class="text-slate-500">الجنسية</dt><dd class="mt-1 font-bold">{{student.nationalityLabel}}</dd></div>
+          {{#if student.studentNat.nationalId}}<div><dt class="text-slate-500">الرقم الوطني</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.nationalId}}</bdi></dd></div>
+          {{else}}<div><dt class="text-slate-500">رقم جواز السفر</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.passportNumber}}</bdi></dd></div>{{/if}}
+          <div><dt class="text-slate-500">تاريخ الميلاد</dt><dd class="mt-1 font-bold">{{student.birthDateLabel}}</dd></div>
+          <div><dt class="text-slate-500">هاتف الطالب</dt><dd class="mt-1 font-bold">{{#if student.studentPhone}}<bdi>{{student.studentPhone}}</bdi>{{else}}—{{/if}}</dd></div>
+          <div><dt class="text-slate-500">المدرسة</dt><dd class="mt-1 font-bold">{{#if student.school}}{{student.school}}{{else}}—{{/if}}</dd></div>
+        </dl>
+      </section>
+      <section class="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 class="mb-4 font-extrabold">أولياء الأمور</h2>
+        {{#each student.guardianLinks}}
+          <p class="py-1 text-sm"><strong>{{guardian.fullName}}</strong> · <bdi>{{guardian.primaryPhone}}</bdi></p>
+        {{else}}
+          <p class="text-sm text-slate-600">لا يوجد ولي أمر مسجّل.</p>
+        {{/each}}
+      </section>
+      {{#if student.specialCaseNotes}}
+        <section class="rounded-2xl border border-amber-200 bg-[#fff9ef] p-5">
+          <h2 class="mb-3 font-extrabold">ملاحظات خاصة</h2>
+          <p class="whitespace-pre-line break-words text-sm leading-7">{{student.specialCaseNotes}}</p>
+        </section>
+      {{/if}}
+      {{#each registration.sections}}
+        <section class="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 class="mb-3 font-extrabold">{{#if title}}{{title}}{{else}}إجابات النموذج{{/if}}</h2>
+          <dl class="divide-y divide-slate-100">
+            {{#each rows}}<div class="grid gap-1 py-3 text-sm sm:grid-cols-2"><dt class="text-slate-500">{{label}}</dt><dd class="whitespace-pre-line break-words font-bold">{{value}}</dd></div>{{/each}}
+          </dl>
+        </section>
+      {{/each}}
+    </div>
+    <div class="space-y-5">
+      <section class="rounded-2xl border border-[#a8dfdc] bg-white p-5">
+        <h2 class="mb-3 font-extrabold">القرار</h2>
+        {{#if (eq registration.status "PENDING")}}
+          <p class="text-sm leading-7 text-slate-600">يُقبل الطالب عند وضعه في حلقة.</p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            {{#if canPlace}}<a href="/registrations/place/{{registration.id}}" hx-get="/registrations/place/{{registration.id}}" hx-target="#modal-root" aria-haspopup="dialog" class="inline-flex min-h-11 items-center rounded-xl bg-[#2b827a] px-5 text-sm font-bold text-white hover:bg-[#216c65]">وضع في حلقة</a>{{/if}}
+            {{#if canReject}}<a href="/registrations/reject/{{registration.id}}" hx-get="/registrations/reject/{{registration.id}}" hx-target="#modal-root" aria-haspopup="dialog" class="inline-flex min-h-11 items-center rounded-xl border border-red-200 px-5 text-sm font-bold text-red-700 hover:bg-red-50">رفض</a>{{/if}}
+          </div>
+        {{else}}
+          <p class="text-sm leading-7">{{#if (eq registration.status "APPROVED")}}قُبل الطلب{{else}}رُفض الطلب{{/if}}{{#if decidedLabel}} في {{decidedLabel}}{{/if}}{{#if registration.decidedBy}} بواسطة {{registration.decidedBy}}{{/if}}.</p>
+          {{#if registration.rejectionReason}}<p class="mt-3 whitespace-pre-line break-words rounded-xl bg-red-50 p-3 text-sm leading-7 text-red-700">{{registration.rejectionReason}}</p>{{/if}}
+        {{/if}}
+      </section>
+      {{#if student.enrollments.length}}
+        <section class="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 class="mb-3 font-extrabold">الحلقات</h2>
+          <ul class="space-y-2 text-sm">{{#each student.enrollments}}<li><strong>{{halaqa.name}}</strong> · {{#if endedAt}}سابقة{{else}}حالية{{/if}}</li>{{/each}}</ul>
+        </section>
+      {{/if}}
+    </div>
+  </div>
+</section>

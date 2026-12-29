@@ -433,6 +433,7 @@ async function main() {
     'activity_participants',
     'students',
     'enrollments',
+    'term_registrations',
     'forms',
     'archive',
   ]);
@@ -1020,7 +1021,7 @@ async function main() {
       nationalId: '9900000030',
       fullName: 'تالا شادي',
       dob: '2013-04-17',
-      expected: 'بلا حلقة: قُبل طلبها ولم توزّع',
+      expected: 'بلا حلقة: طلب تسجيل بانتظار القرار',
     },
     {
       key: 'newAlone',
@@ -1028,7 +1029,7 @@ async function main() {
       fullName: 'كريم وائل',
       dob: '2012-03-30',
       phone: '0785000004',
-      expected: 'بلا حلقة وبلا ولي أمر، قُبل طلبه',
+      expected: 'بلا حلقة وبلا ولي أمر، طلبه بانتظار القرار',
     },
     {
       key: 'returning',
@@ -1444,14 +1445,12 @@ async function main() {
     },
     {
       studentId: students.newGirl,
-      status: RegistrationStatus.APPROVED,
-      decidedAt: at(-2, '09:00'),
+      status: RegistrationStatus.PENDING,
       formAnswers: registrationAnswers('none', 'no'),
     },
     {
       studentId: students.newAlone,
-      status: RegistrationStatus.APPROVED,
-      decidedAt: at(-1, '09:00'),
+      status: RegistrationStatus.PENDING,
       formAnswers: registrationAnswers('1to5', 'no'),
     },
     {
@@ -1461,11 +1460,18 @@ async function main() {
       rejectionReason: 'العمر أقل من المطلوب.',
       formAnswers: registrationAnswers('none', 'no'),
     },
+    // Approved means placed: Jana is in halaqa Omar.
+    {
+      studentId: students.jana,
+      status: RegistrationStatus.APPROVED,
+      decidedAt: at(-8, '00:01'),
+      formAnswers: registrationAnswers('1to5', 'no'),
+    },
   ];
   for (const [index, row] of openRegistrations.entries()) {
     const data = {
       ...row,
-      submittedAt: at(-6 + index, '10:00'),
+      submittedAt: at(-15 + index, '10:00'),
       decidedById: row.decidedAt ? adminId : null,
       decidedAt: row.decidedAt ?? null,
       rejectionReason: row.rejectionReason ?? null,

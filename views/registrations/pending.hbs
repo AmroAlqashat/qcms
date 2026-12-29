@@ -1,0 +1,21 @@
+<section class="mx-auto max-w-5xl space-y-5">
+  <header>
+    <h1 class="text-3xl font-extrabold">طلاب بانتظار التوزيع</h1>
+    <p class="mt-2 text-sm text-slate-600">وضع الطالب في حلقة يعني قبول طلبه. الأقدم أولًا.</p>
+  </header>
+  {{#if pending.length}}
+    <ul class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-5">
+      {{#each pending}}
+        <li class="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div>
+            <h2 class="font-bold">{{fullName}}</h2>
+            <p class="mt-1 text-sm text-slate-600">تاريخ الميلاد: {{birthDateLabel}}{{#if school}} · {{school}}{{/if}} · أُرسل الطلب {{submittedLabel}}</p>
+          </div>
+          <a href="/registrations/place/{{id}}" hx-get="/registrations/place/{{id}}" hx-target="#modal-root" aria-haspopup="dialog" aria-label="وضع {{fullName}} في حلقة" class="inline-flex min-h-10 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">وضع في حلقة</a>
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}
+    <p class="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center text-slate-600">لا يوجد طلاب بانتظار التوزيع.</p>
+  {{/if}}
+</section>
