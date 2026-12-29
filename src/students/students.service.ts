@@ -525,6 +525,13 @@ export class StudentsService {
       where: { id: match.id },
       select: {
         fullName: true,
+        studentPhone: true,
+        school: true,
+        termRegistrations: {
+          orderBy: { submittedAt: 'desc' },
+          take: 1,
+          select: { formAnswers: true },
+        },
         guardianLinks: {
           select: {
             guardian: {
@@ -542,7 +549,15 @@ export class StudentsService {
     if (!student) throw new NotFoundException('لم يتم العثور على الطالب');
 
     const guardian = student.guardianLinks[0]?.guardian;
+    const answers = {
+      ...(student.termRegistrations[0]?.formAnswers as Prisma.JsonObject),
+    };
+    // The form is public, so health notes never come back.
+    delete answers.specialNeedsClarification;
     return {
+      ...answers,
+      schoolName: student.school ?? '',
+      studentPhone: student.studentPhone ?? '',
       studentFullName: student.fullName,
       guardianFullName: guardian?.fullName ?? '',
       guardianPrimaryPhone: guardian?.primaryPhone ?? '',

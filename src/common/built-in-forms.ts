@@ -64,13 +64,13 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
     STUDENT_REGISTRATION: {
       name: 'تسجيل الطلاب',
       fixedFields: [
+        // First: the page finds a student already in the system by these.
         {
           type: 'fieldset',
-          key: 'studentDetails',
-          legend: 'بيانات الطالب',
+          key: 'studentIdentity',
+          legend: 'هوية الطالب',
           input: false,
           components: [
-            textField('studentFullName', 'اسم الطالب الرباعي'),
             nationalityField(),
             {
               ...textField('nationalId', 'الرقم الوطني للطالب'),
@@ -93,6 +93,13 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
               validate: { required: true },
             },
           ],
+        },
+        {
+          type: 'fieldset',
+          key: 'studentDetails',
+          legend: 'بيانات الطالب',
+          input: false,
+          components: [textField('studentFullName', 'اسم الطالب الرباعي')],
         },
         {
           type: 'fieldset',

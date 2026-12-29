@@ -792,8 +792,8 @@ async function main() {
     passportNumber?: string;
     fullName: string;
     dob: string;
-    phone?: string;
-    school?: string;
+    phone: string;
+    school: string;
     notes?: string;
     expected: string;
   }[] = [
@@ -802,6 +802,8 @@ async function main() {
       nationalId: '9900000001',
       fullName: 'أحمد علي',
       dob: '2013-04-12',
+      phone: '0786000001',
+      school: 'مدرسة النور',
       expected: 'يقبل في أنشطة حلقة أبي بكر وأنشطة المركز',
     },
     {
@@ -809,6 +811,8 @@ async function main() {
       nationalId: '9900000002',
       fullName: 'سارة محمود',
       dob: '2012-09-03',
+      phone: '0786000002',
+      school: 'مدرسة خديجة',
       expected: 'نُقلت إلى حلقة عمر: تُرفض في نشاط حلقة أبي بكر',
     },
     {
@@ -816,6 +820,8 @@ async function main() {
       nationalId: '9900000003',
       fullName: 'يوسف خالد',
       dob: '2014-01-25',
+      phone: '0786000003',
+      school: 'مدرسة الأقصى',
       expected: 'انتهى تسجيله في أبي بكر: يُرفض في نشاطها',
     },
     {
@@ -823,6 +829,8 @@ async function main() {
       nationalId: '9900000004',
       fullName: 'مريم سعيد',
       dob: '2011-11-30',
+      phone: '0786000004',
+      school: 'مدرسة خديجة',
       expected: 'غير مسجلة في حلقة: أنشطة المركز فقط',
     },
     {
@@ -830,6 +838,8 @@ async function main() {
       nationalId: '9900000005',
       fullName: 'خالد يوسف',
       dob: '2013-07-07',
+      phone: '0786000005',
+      school: 'مدرسة الفاروق',
       expected: 'مسجّل مسبقًا في رحلة الحديقة: 409',
     },
     {
@@ -837,6 +847,8 @@ async function main() {
       nationalId: '9900000006',
       fullName: 'ليلى أحمد',
       dob: '2013-04-12',
+      phone: '0786000006',
+      school: 'مدرسة خديجة',
       expected: 'نفس تاريخ ميلاد أحمد: يقبل بشكل طبيعي',
     },
     {
@@ -844,6 +856,8 @@ async function main() {
       nationalId: '9900000007',
       fullName: 'نور حسن',
       dob: '2012-02-02',
+      phone: '0786000007',
+      school: 'مدرسة الزهراء',
       expected:
         'تسجيلها في حلقة عثمان المؤرشفة لا يُحتسب: تُرفض في أنشطة الحلقات',
     },
@@ -861,6 +875,7 @@ async function main() {
       nationalId: '9900000009',
       fullName: 'زيد ماهر',
       dob: '2012-06-18',
+      phone: '0786000009',
       school: 'مدرسة الأقصى',
       expected: 'يتأخر كثيرًا',
     },
@@ -869,6 +884,8 @@ async function main() {
       nationalId: '9900000010',
       fullName: 'حمزة ماهر',
       dob: '2014-03-22',
+      phone: '0786000010',
+      school: 'مدرسة النور',
       expected: 'أخو زيد، يغيب كثيرًا',
     },
     {
@@ -876,6 +893,8 @@ async function main() {
       nationalId: '9900000011',
       fullName: 'بلال رامي',
       dob: '2013-10-05',
+      phone: '0786000011',
+      school: 'مدرسة الفاروق',
       notes: 'مراجعات طبية أسبوعية، يُعذر عند الغياب.',
       expected: 'يغيب بعذر كثيرًا',
     },
@@ -884,7 +903,9 @@ async function main() {
       nationalId: '9900000012',
       fullName: 'أنس فراس',
       dob: '2012-12-01',
-      expected: 'غائب دائمًا: 0%، بلا ولي أمر',
+      phone: '0786000012',
+      school: 'مدرسة الأقصى',
+      expected: 'غائب دائمًا: 0%',
     },
     {
       key: 'tariq',
@@ -892,6 +913,7 @@ async function main() {
       fullName: 'طارق زياد',
       dob: '2011-08-14',
       phone: '0785000002',
+      school: 'مدرسة النور',
       expected: 'متأخر دائمًا: 100%',
     },
     {
@@ -899,6 +921,8 @@ async function main() {
       nationalId: '9900000014',
       fullName: 'أحمد علي',
       dob: '2012-05-20',
+      phone: '0786000014',
+      school: 'مدرسة الفاروق',
       expected: 'نفس اسم طالب آخر، برقم وطني مختلف',
     },
     {
@@ -906,13 +930,16 @@ async function main() {
       nationalId: '9900000015',
       fullName: 'إبراهيم سعيد',
       dob: '2013-01-09',
-      expected: 'خرج من أبي بكر ثم عاد: تُحسب أيام عودته فقط، بلا ولي أمر',
+      phone: '0786000015',
+      school: 'مدرسة الأقصى',
+      expected: 'خرج من أبي بكر ثم عاد: تُحسب أيام عودته فقط',
     },
     {
       key: 'hana',
       nationalId: '9900000016',
       fullName: 'هناء وليد',
       dob: '2012-04-04',
+      phone: '0786000016',
       school: 'مدرسة خديجة',
       expected: 'في حلقتين معًا (عمر والفجر)، ولها وليّا أمر',
     },
@@ -921,6 +948,7 @@ async function main() {
       nationalId: '9900000017',
       fullName: 'راما وليد',
       dob: '2014-07-19',
+      phone: '0786000017',
       school: 'مدرسة خديجة',
       expected: 'أخت هناء',
     },
@@ -929,12 +957,16 @@ async function main() {
       nationalId: '9900000018',
       fullName: 'دانا سامي',
       dob: '2013-03-03',
+      phone: '0786000018',
+      school: 'مدرسة خديجة',
       expected: 'سُجلت اليوم: لا حضور لها بعد',
     },
     {
       key: 'salma',
       fullName: 'سلمى حسين',
       dob: '2012-10-27',
+      phone: '0786000019',
+      school: 'مدرسة الزهراء',
       nationality: 'syria',
       passportNumber: 'N0099001',
       expected: 'جواز سفر سوري',
@@ -944,6 +976,8 @@ async function main() {
       nationalId: '9900000020',
       fullName: 'جنى عماد',
       dob: '2013-09-16',
+      phone: '0786000020',
+      school: 'مدرسة خديجة',
       expected: 'سُجلت قبل 8 أيام: أيامها أقل من غيرها',
     },
     {
@@ -952,6 +986,7 @@ async function main() {
       fullName:
         'عبد الرحمن محمد عبد اللطيف إسماعيل الحسيني الهاشمي النتشة التميمي',
       dob: '2011-01-31',
+      phone: '0786000021',
       school: 'مدرسة الملك عبد الله الثاني الثانوية الشاملة للبنين',
       notes:
         'ملاحظة طويلة لاختبار العرض: يحتاج إلى الجلوس في الصف الأول بسبب ضعف النظر، ويفضّل التواصل مع والده مساءً بعد صلاة العشاء.\nسطر ثانٍ من الملاحظة.',
@@ -961,16 +996,19 @@ async function main() {
       key: 'adult',
       fullName: 'مصطفى إبراهيم',
       dob: '2004-05-05',
+      school: 'جامعة الأردن',
       nationality: 'egypt',
       passportNumber: 'A0099002',
       phone: '0785000003',
-      expected: 'بالغ بجواز سفر مصري، بلا ولي أمر',
+      expected: 'بالغ بجواز سفر مصري، بلا ولي أمر ولم يرسل النموذج',
     },
     {
       key: 'musab',
       nationalId: '9900000023',
       fullName: 'مصعب نادر',
       dob: '2010-11-11',
+      phone: '0786000023',
+      school: 'مدرسة الفاروق',
       expected: 'منتظم في حلقة الفجر',
     },
     {
@@ -978,6 +1016,8 @@ async function main() {
       nationalId: '9900000024',
       fullName: 'معاذ نادر',
       dob: '2012-08-08',
+      phone: '0786000024',
+      school: 'مدرسة الأقصى',
       expected: 'منتظم في حلقة الفجر، أخو مصعب',
     },
     {
@@ -985,13 +1025,17 @@ async function main() {
       nationalId: '9900000025',
       fullName: 'سراج بهاء',
       dob: '2013-06-06',
-      expected: 'بلا ولي أمر',
+      phone: '0786000025',
+      school: 'مدرسة النور',
+      expected: 'منتظم في حلقة الفجر',
     },
     {
       key: 'yazan',
       nationalId: '9900000026',
       fullName: 'يزن طلال',
       dob: '2014-02-14',
+      phone: '0786000026',
+      school: 'مدرسة الفاروق',
       expected: 'حلقة علي: لا حضور محفوظ',
     },
     {
@@ -999,6 +1043,8 @@ async function main() {
       nationalId: '9900000027',
       fullName: 'كرم طلال',
       dob: '2015-05-25',
+      phone: '0786000027',
+      school: 'مدرسة الأقصى',
       expected: 'أصغر طالب، أخو يزن',
     },
     {
@@ -1006,13 +1052,16 @@ async function main() {
       nationalId: '9900000028',
       fullName: 'ليث جمال',
       dob: '2013-12-12',
-      expected: 'حلقة علي، بلا ولي أمر',
+      phone: '0786000028',
+      school: 'مدرسة النور',
+      expected: 'حلقة علي: لا حضور محفوظ',
     },
     {
       key: 'newBoy',
       nationalId: '9900000029',
       fullName: 'آدم شادي',
       dob: '2014-09-09',
+      phone: '0786000029',
       school: 'مدرسة النور',
       expected: 'بلا حلقة: طلب تسجيل بانتظار القرار',
     },
@@ -1021,6 +1070,8 @@ async function main() {
       nationalId: '9900000030',
       fullName: 'تالا شادي',
       dob: '2013-04-17',
+      phone: '0786000030',
+      school: 'مدرسة خديجة',
       expected: 'بلا حلقة: طلب تسجيل بانتظار القرار',
     },
     {
@@ -1029,13 +1080,16 @@ async function main() {
       fullName: 'كريم وائل',
       dob: '2012-03-30',
       phone: '0785000004',
-      expected: 'بلا حلقة وبلا ولي أمر، طلبه بانتظار القرار',
+      school: 'مدرسة النور',
+      expected: 'بلا حلقة وليس لولي أمره طالب آخر، طلبه بانتظار القرار',
     },
     {
       key: 'returning',
       nationalId: '9900000032',
       fullName: 'ريان عصام',
       dob: '2011-07-21',
+      phone: '0786000032',
+      school: 'مدرسة الفاروق',
       expected: 'كان في حلقة الفصل الماضي ويريد العودة',
     },
     {
@@ -1043,6 +1097,8 @@ async function main() {
       nationalId: '9900000033',
       fullName: 'سيف مازن',
       dob: '2014-10-10',
+      phone: '0786000033',
+      school: 'مدرسة الأقصى',
       expected: 'بلا حلقة: رُفض طلبه',
     },
   ];
@@ -1051,8 +1107,8 @@ async function main() {
     const data = {
       fullName: row.fullName,
       dateOfBirth: birthDate(row.dob),
-      studentPhone: row.phone ?? null,
-      school: row.school ?? null,
+      studentPhone: row.phone,
+      school: row.school,
       specialCaseNotes: row.notes ?? null,
     };
     const identity = {
@@ -1260,6 +1316,7 @@ async function main() {
   });
 
   // ---------- guardians ----------
+  // The extra phone is optional, so some guardians have none.
   const guardians = [
     {
       id: id('0911', 1),
@@ -1279,14 +1336,14 @@ async function main() {
       id: id('0911', 3),
       fullName: 'خالد عمر',
       primaryPhone: '0793333333',
-      secondaryPhone: null,
+      secondaryPhone: '0775000003',
       children: ['yousef', 'khaled'],
     },
     {
       id: id('0911', 4),
       fullName: 'سامر عمر',
       primaryPhone: '0795000004',
-      secondaryPhone: null,
+      secondaryPhone: '0775000004',
       children: ['omarSamer'],
     },
     {
@@ -1300,7 +1357,7 @@ async function main() {
       id: id('0911', 6),
       fullName: 'رامي بلال',
       primaryPhone: '0795000006',
-      secondaryPhone: null,
+      secondaryPhone: '0775000006',
       children: ['bilal', 'ahmad2'],
     },
     // Hana and Rama have two guardians.
@@ -1308,7 +1365,7 @@ async function main() {
       id: id('0911', 7),
       fullName: 'وليد حمدان',
       primaryPhone: '0795000007',
-      secondaryPhone: null,
+      secondaryPhone: '0775000007',
       children: ['hana', 'rama'],
     },
     {
@@ -1322,7 +1379,7 @@ async function main() {
       id: id('0911', 9),
       fullName: 'حسين الشامي',
       primaryPhone: '+963933000009',
-      secondaryPhone: null,
+      secondaryPhone: '0775000009',
       children: ['salma', 'jana', 'longName'],
     },
     {
@@ -1343,15 +1400,57 @@ async function main() {
       id: id('0911', 12),
       fullName: 'طلال يزن',
       primaryPhone: '0795000012',
-      secondaryPhone: null,
+      secondaryPhone: '0775000012',
       children: ['yazan', 'karam'],
     },
     {
       id: id('0911', 13),
       fullName: 'شادي آدم',
       primaryPhone: '0795000013',
-      secondaryPhone: null,
+      secondaryPhone: '0775000013',
       children: ['newBoy', 'newGirl', 'returning', 'refused'],
+    },
+    {
+      id: id('0911', 14),
+      fullName: 'سعيد إبراهيم',
+      primaryPhone: '0795000014',
+      secondaryPhone: '0775000014',
+      children: ['maryam', 'ibrahim'],
+    },
+    {
+      id: id('0911', 15),
+      fullName: 'حسن نور',
+      primaryPhone: '0795000015',
+      secondaryPhone: '0775000015',
+      children: ['noor'],
+    },
+    {
+      id: id('0911', 16),
+      fullName: 'فراس أنس',
+      primaryPhone: '0795000016',
+      secondaryPhone: null,
+      children: ['anas'],
+    },
+    {
+      id: id('0911', 17),
+      fullName: 'بهاء سراج',
+      primaryPhone: '0795000017',
+      secondaryPhone: '0775000017',
+      children: ['siraj'],
+    },
+    {
+      id: id('0911', 18),
+      fullName: 'جمال ليث',
+      primaryPhone: '0795000018',
+      secondaryPhone: '0775000018',
+      children: ['laith'],
+    },
+    {
+      id: id('0911', 19),
+      fullName: 'وائل كريم',
+      primaryPhone: '0795000019',
+      secondaryPhone: null,
+      children: ['newAlone'],
     },
   ];
   let linkNumber = 0;
@@ -1393,6 +1492,13 @@ async function main() {
     });
 
   // ---------- term registrations ----------
+  // Every request keeps the student's own school and phone.
+  const studentAnswers = Object.fromEntries(
+    studentRows.map((row) => [
+      students[row.key],
+      { schoolName: row.school, studentPhone: row.phone },
+    ]),
+  );
   const registrations = [
     {
       studentId: students.maryam,
@@ -1422,14 +1528,19 @@ async function main() {
       formAnswers: registrationAnswers('none', 'no'),
     },
   ];
-  for (const row of registrations)
+  for (const row of registrations) {
+    const data = {
+      ...row,
+      formAnswers: { ...studentAnswers[row.studentId], ...row.formAnswers },
+    };
     await prisma.termRegistrations.upsert({
       where: {
         studentId_termId: { studentId: row.studentId, termId: row.termId },
       },
-      update: row,
-      create: row,
+      update: data,
+      create: data,
     });
+  }
 
   // Sent from the public page, which doesn't save a term.
   const openRegistrations = [
@@ -1471,6 +1582,7 @@ async function main() {
   for (const [index, row] of openRegistrations.entries()) {
     const data = {
       ...row,
+      formAnswers: { ...studentAnswers[row.studentId], ...row.formAnswers },
       submittedAt: at(-15 + index, '10:00'),
       decidedById: row.decidedAt ? adminId : null,
       decidedAt: row.decidedAt ?? null,
@@ -1480,6 +1592,37 @@ async function main() {
       where: { id: id('07e9', index + 1) },
       update: data,
       create: { id: id('07e9', index + 1), ...data },
+    });
+  }
+
+  // Everyone else in a halaqa sent the form a day before joining. The adult
+  // didn't: the lookup finds no answers for him.
+  const sentForm = new Set([
+    students.adult,
+    ...registrations.map((row) => row.studentId),
+    ...openRegistrations.map((row) => row.studentId),
+  ]);
+  const memorizedOptions = ['1to5', 'none', '6to15', 'over15'];
+  for (const [index, { studentId, enrolledAt }] of enrollments.entries()) {
+    if (sentForm.has(studentId)) continue;
+    sentForm.add(studentId);
+    const memorized = memorizedOptions[index % memorizedOptions.length];
+    const data = {
+      studentId,
+      status: RegistrationStatus.APPROVED,
+      submittedAt: new Date(enrolledAt.getTime() - 24 * 60 * 60 * 1000),
+      decidedById: adminId,
+      decidedAt: enrolledAt,
+      rejectionReason: null,
+      formAnswers: {
+        ...studentAnswers[studentId],
+        ...registrationAnswers(memorized, memorized === 'none' ? 'no' : 'yes'),
+      },
+    };
+    await prisma.termRegistrations.upsert({
+      where: { id: id('07ea', index + 1) },
+      update: data,
+      create: { id: id('07ea', index + 1), ...data },
     });
   }
 

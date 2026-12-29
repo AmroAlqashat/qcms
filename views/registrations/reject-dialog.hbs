@@ -1,9 +1,14 @@
 {{#> ui/dialog id="reject-registration" icon="close" heading="رفض طلب التسجيل" description=student.fullName danger=true}}
   <form method="post" action="/registrations/reject/{{id}}" class="space-y-4">
     {{> ui/csrf}}
+    {{#if isNew}}
+      <p class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-7 text-red-700">هذا طالب جديد، لذلك سيُحذف طلبه وبياناته نهائيًا. لا يمكن التراجع عن ذلك.</p>
+    {{else}}
+    <p class="text-sm leading-7 text-slate-600">الطالب مسجّل سابقًا، فتبقى بياناته محفوظة ويُرفض الطلب فقط.</p>
     <label class="block text-sm font-bold">سبب الرفض
       <textarea name="rejectionReason" required maxlength="500" rows="4" class="mt-2 block w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-normal"></textarea>
     </label>
-    <div class="flex flex-wrap gap-3">{{> ui/submit label="رفض الطلب" danger=true}} {{> ui/cancel}}</div>
+    {{/if}}
+    <div class="flex flex-wrap gap-3">{{#if isNew}}{{> ui/submit label="رفض وحذف" danger=true}}{{else}}{{> ui/submit label="رفض الطلب" danger=true}}{{/if}} {{> ui/cancel}}</div>
   </form>
 {{/ui/dialog}}

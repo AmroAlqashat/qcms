@@ -159,7 +159,7 @@ export class RegistrationsController {
   async showRejectDialog(@Param('id', ParseUUIDPipe) id: string) {
     return {
       id,
-      student: await this.registrationsService.getPendingStudent(id),
+      ...(await this.registrationsService.getRejectDialog(id)),
       activeNav: 'registrations',
       sectionTitle: 'طلبات التسجيل',
     };

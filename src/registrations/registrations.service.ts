@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { formatFormAnswers } from '../activities/helpers/format-form-answers';
 import {
@@ -143,22 +144,54 @@ export class RegistrationsService {
     };
   }
 
+  // A new student is deleted with the request. A student already in the
+  // system stays, and the request is kept with the reason.
   async rejectRegistration(
     id: string,
-    rejectionReason: string,
+    rejectionReason: string | undefined,
     actorId: string,
   ) {
     await this.prisma
       .$transaction(
         async (tx) => {
-          await this.findPending(tx, id);
-          await tx.termRegistrations.update({
-            where: { id },
-            data: {
-              status: RegistrationStatus.REJECTED,
-              rejectionReason,
-              decidedById: actorId,
-              decidedAt: new Date(),
+          const { student } = await this.findPending(tx, id);
+          const newStudent = await this.findNewStudent(tx, student.id);
+
+          if (!newStudent) {
+            if (!rejectionReason)
+              throw new UnprocessableEntityException('اكتب سبب الرفض');
+            await tx.termRegistrations.update({
+              where: { id },
+              data: {
+                status: RegistrationStatus.REJECTED,
+                rejectionReason,
+                decidedById: actorId,
+                decidedAt: new Date(),
+              },
+            });
+            return;
+          }
+
+          await tx.termRegistrations.delete({ where: { id } });
+          // The form was sent twice: keep the student for the other request.
+          const otherRequests = await tx.termRegistrations.count({
+            where: { studentId: student.id },
+          });
+          if (otherRequests) return;
+
+          await tx.guardianStudentLinks.deleteMany({
+            where: { studentId: student.id },
+          });
+          await tx.students.delete({ where: { id: student.id } });
+          await tx.studentNatIds.delete({
+            where: { id: newStudent.studentNatId },
+          });
+          await tx.guardians.deleteMany({
+            where: {
+              id: {
+                in: newStudent.guardianLinks.map((link) => link.guardianId),
+              },
+              studentLinks: { none: {} },
             },
           });
         },
@@ -167,7 +200,29 @@ export class RegistrationsService {
       .catch(rethrowWriteConflict);
   }
 
-  // What the reject and place dialogs show. Only a waiting request opens them.
+  async getRejectDialog(id: string) {
+    const { student } = await this.findPending(this.prisma, id);
+    const newStudent = await this.findNewStudent(this.prisma, student.id);
+    return { student, isNew: !!newStudent };
+  }
+
+  // New: never in a halaqa or an activity.
+  private findNewStudent(tx: Prisma.TransactionClient, studentId: string) {
+    return tx.students.findFirst({
+      where: {
+        id: studentId,
+        enrollments: { none: {} },
+        activityEntries: { none: {} },
+        transfers: { none: {} },
+      },
+      select: {
+        studentNatId: true,
+        guardianLinks: { select: { guardianId: true } },
+      },
+    });
+  }
+
+  // What the place dialog shows. Only a waiting request opens it.
   async getPendingStudent(id: string) {
     return (await this.findPending(this.prisma, id)).student;
   }
