@@ -20,6 +20,7 @@ import { SpecialCaseNotesDto } from './dto/special-case-notes.dto';
 import { editStudentProfile } from './dto/edit-student-profile.dto';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { ScopeType } from '../prisma/generated/client';
+import { moveStudent } from './dto/move-student.dto';
 
 @Controller('students')
 export class StudentController {
@@ -153,6 +154,25 @@ export class StudentController {
     await this.studentsService.removeGuardian(
       studentId,
       guardianId,
+      actor.id,
+      scope,
+    );
+  }
+
+  @Post('move-student/:id')
+  @Permission({
+    permission_action: 'update',
+    permission_resource: 'enrollments',
+  })
+  async moveStudent(
+    @Param('id') studentId: string,
+    @Body() dto: moveStudent,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    return await this.studentsService.MoveStudent(
+      studentId,
+      dto,
       actor.id,
       scope,
     );
