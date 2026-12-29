@@ -55,6 +55,16 @@ export class AuthController {
         req.query.passwordReset === '1'
           ? 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.'
           : undefined,
+      sessionEnded: req.query.sessionEnded === '1',
+    });
+  }
+
+  @Public()
+  @Get('access-ended')
+  showAccessEndedPage(@Res() res: Response) {
+    return res.render('auth/access-ended-page', {
+      title: 'انتهت صلاحية الدخول',
+      layout: 'auth',
     });
   }
 

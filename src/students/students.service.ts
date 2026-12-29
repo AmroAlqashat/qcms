@@ -745,19 +745,17 @@ export class StudentsService {
       typeof guardianPrimaryPhone !== 'string' ||
       !guardianPrimaryPhone.trim()
     ) {
-      throw new UnprocessableEntityException(
-        'atleast one phone number is required',
-      );
+      throw new UnprocessableEntityException('رقم هاتف ولي الأمر مطلوب');
     }
     if (
       guardianSecondaryPhone !== null &&
       (typeof guardianSecondaryPhone !== 'string' ||
         !guardianSecondaryPhone.trim())
     ) {
-      throw new UnprocessableEntityException('invalid secondary phone number');
+      throw new UnprocessableEntityException('رقم الهاتف الثاني غير صالح');
     }
     if (typeof guardianName !== 'string' || !guardianName.trim()) {
-      throw new UnprocessableEntityException('invalid guardian name');
+      throw new UnprocessableEntityException('اسم ولي الأمر مطلوب');
     }
     const birthDate = dateOfBirthInAmman(dateOfBirth);
     if (Number.isNaN(birthDate.getTime())) {

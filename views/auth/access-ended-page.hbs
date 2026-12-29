@@ -1,0 +1,10 @@
+{{#> auth/card}}
+  {{> auth/heading
+    heading="انتهت صلاحية الدخول"
+    description="أنهى المعلم الصلاحية أو انتهت مدتها."
+  }}
+  <div class="space-y-5">
+    {{> ui/alert message="ما أرسلته قبل ذلك ما زال محفوظًا عند المعلم."}}
+    <a href="/auth/signIn" class="flex min-h-12 w-full items-center justify-center rounded-xl border border-[#a8dfdc] bg-white px-5 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">العودة إلى تسجيل الدخول</a>
+  </div>
+{{/auth/card}}
