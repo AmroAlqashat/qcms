@@ -78,7 +78,10 @@ export class OnboardingErrorFilter implements ExceptionFilter {
           : 'auth/onboarding-otp-page',
       profile ? ['fullName', 'dateOfBirth', 'nationalId', 'phone'] : [],
       path.endsWith('/send-otp'),
-      { jobTitleLabel },
+      {
+        jobTitleLabel,
+        passwordOnly: request.session?.onboardingStep?.passwordOnly,
+      },
     );
   }
 }

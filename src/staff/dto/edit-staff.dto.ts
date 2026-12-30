@@ -6,6 +6,7 @@ import {
   IsEnum,
   MaxLength,
   MinLength,
+  ValidateIf,
   isISO8601,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
@@ -16,8 +17,10 @@ export class EditStaffDto {
   @MaxLength(100, { message: 'يجب ألا يتجاوز الاسم الكامل 100 حرف' })
   fullName: string;
 
+  // Someone editing only their own profile doesn't send a title.
+  @ValidateIf(({ jobTitle }: EditStaffDto) => jobTitle !== undefined)
   @IsEnum(JobTitle, { message: 'اختر مسمى وظيفيًا من القائمة.' })
-  jobTitle: JobTitle;
+  jobTitle?: JobTitle;
 
   @IsString()
   @MaxLength(15)

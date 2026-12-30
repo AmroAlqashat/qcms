@@ -65,7 +65,9 @@ export class RolesService {
       select: {
         _count: {
           select: {
-            staffGrants: true,
+            staffGrants: {
+              where: { revokedAt: null, staff: { isDeleted: false } },
+            },
           },
         },
       },
@@ -84,11 +86,27 @@ export class RolesService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
-    //validate if user may delete this role
-
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.assertRoleManageable(roleId, tx);
+        const access = await this.authorizationService.getAssignmentAccess(
+          actorId,
+          tx,
+        );
+        const grants = await tx.rolePermissions.findMany({ where: { roleId } });
+        if (
+          !access.isSuperAdmin &&
+          grants.some(
+            (grant) =>
+              !canAssignScope(
+                access.permissionScopes.get(grant.permissionId),
+                grant.scopeType,
+              ),
+          )
+        )
+          throw new ForbiddenException(
+            'لا يمكنك حذف قالب فيه صلاحيات ليست لديك',
+          );
         await tx.roles.delete({ where: { id: roleId } });
 
         await this.audit.record(tx, {

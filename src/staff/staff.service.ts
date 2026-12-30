@@ -71,7 +71,7 @@ export class StaffService {
     if (!staff) throw new NotFoundException('الموظف غير موجود');
     if (staff.isSuperAdmin)
       throw new ForbiddenException(
-        'لا يمكن تغيير حالة مدير النظام أو حذفه أو تعديل صلاحياته',
+        'لا يمكن تعديل بيانات مدير النظام أو حالته أو صلاحياته أو حذفه',
       );
   }
 
@@ -422,11 +422,15 @@ export class StaffService {
     this.assertStaffScope(actorId, staffId, actorEndpointPermissionScope);
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (staffId !== actorId) await this.assertStaffManageable(staffId, tx);
         const staff = await tx.staffMembers.update({
           where: { id: staffId, isDeleted: false },
           data: {
             fullName: editStaffDto.fullName,
-            jobTitle: editStaffDto.jobTitle,
+            jobTitle:
+              actorEndpointPermissionScope === ScopeType.CENTER_WIDE
+                ? editStaffDto.jobTitle
+                : undefined,
             nationalId: editStaffDto.nationalId.trim() || null,
             phone: editStaffDto.phoneNumber,
             dateOfBirth: editStaffDto.dateOfBirth,
@@ -601,7 +605,13 @@ export class StaffService {
     if (!staff) throw new NotFoundException('الموظف غير موجود');
     if (staff.status === 'PENDING')
       throw new BadRequestException('لا يمكن التعديل: دعوة معلّقة');
-    return { ...staff, jobTitleOptions: jobTitleOptions(staff.jobTitle) };
+    if (staffId !== actorId) await this.assertStaffManageable(staffId);
+    return {
+      ...staff,
+      jobTitleOptions: jobTitleOptions(staff.jobTitle),
+      jobTitleLabel: staff.jobTitle ? jobTitleLabels[staff.jobTitle] : '',
+      canChangeJobTitle: actorEndpointPermissionScope === ScopeType.CENTER_WIDE,
+    };
   }
 
   async showStaffFilterOptions(
@@ -1010,6 +1020,8 @@ export class StaffService {
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+    if (staffId === actorId)
+      throw new ForbiddenException('لا يمكنك إيقاف حسابك بنفسك');
     await this.assertStaffManageable(staffId);
     const staff = await this.prisma.staffMembers.findUnique({
       where: { id: staffId, isDeleted: false },
@@ -1211,6 +1223,7 @@ export class StaffService {
         where: { id: staffId, isDeleted: false },
         data: {
           passwordHash,
+          mustChangePassword: true,
           sessionVersion: { increment: 1 },
         },
       });

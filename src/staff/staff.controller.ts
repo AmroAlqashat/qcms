@@ -1047,6 +1047,7 @@ export class StaffController {
       canEditStaff:
         !staff.isDeleted &&
         staff.status !== 'PENDING' &&
+        (!staff.isSuperAdmin || actorId === staff.id) &&
         (canUpdateCenterWide || canUpdateOwnAccount),
       canGeneratePassword:
         canUpdateCenterWide &&
@@ -1055,6 +1056,7 @@ export class StaffController {
         !staff.isSuperAdmin,
       canChangeStatus:
         canUpdateCenterWide &&
+        actorId !== staff.id &&
         !staff.isDeleted &&
         !staff.isSuperAdmin &&
         (staff.status === 'ACTIVE' || staff.status === 'INACTIVE'),

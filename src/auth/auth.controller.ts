@@ -267,6 +267,7 @@ export class AuthController {
     return res.render('auth/onboarding-password-page', {
       title: 'تغيير كلمة المرور',
       layout: 'auth',
+      form: { passwordOnly: onboarding.passwordOnly },
     });
   }
 

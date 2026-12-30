@@ -53,7 +53,10 @@ export class SessionAuthGuard implements CanActivate {
       if (
         !staff ||
         staff.isDeleted ||
-        staff.status !== StaffStatus.PENDING ||
+        staff.status !==
+          (onboarding.passwordOnly
+            ? StaffStatus.ACTIVE
+            : StaffStatus.PENDING) ||
         !staff.mustChangePassword ||
         onboarding.sessionVersion !== staff.sessionVersion
       ) {

@@ -166,13 +166,17 @@ export class RolesController {
     @Param('id') roleId: string,
     @ActorEndpointPermissionScope() actorEndpointPermissionScope: ScopeType,
   ) {
-    const role = await this.rolesService.getRoleById(
-      roleId,
-      actorEndpointPermissionScope,
-    );
+    const [role, accountCount] = await Promise.all([
+      this.rolesService.getRoleById(roleId, actorEndpointPermissionScope),
+      this.rolesService.getRoleAccountCount(
+        roleId,
+        actorEndpointPermissionScope,
+      ),
+    ]);
 
     return {
       role,
+      accountCount,
       activeNav: 'roles',
       sectionTitle: 'قوالب الصلاحيات',
     };
