@@ -21,7 +21,7 @@ model StaffMembers {
   updatedAt              DateTime                   @updatedAt
   dateOfBirth            DateTime?                  @db.Date
   mustChangePassword     Boolean
-  nationalId             String?                    @db.VarChar(30)
+  nationalId             String?                    @unique @db.VarChar(30)
   phone                  String?                    @db.VarChar(20)
   isDeleted              Boolean                    @default(false)
   isSuperAdmin           Boolean                    @default(false)
@@ -311,8 +311,6 @@ model GuardianStudentLinks {
   id          String    @id @default(uuid())
   guardianId  String
   studentId   String
-  removedAt   DateTime?
-  removedById String?
   guardian    Guardians @relation(fields: [guardianId], references: [id])
   student     Students  @relation(fields: [studentId], references: [id])
 }
@@ -326,6 +324,8 @@ model TermRegistrations {
   decidedById     String?
   decidedAt       DateTime?
   rejectionReason String?
+  // What the parent wrote, only when it differs from the saved guardian.
+  sentGuardian    String?
   formAnswers     Json
   student         Students           @relation(fields: [studentId], references: [id])
   term            Terms?             @relation(fields: [termId], references: [id])
@@ -502,6 +502,12 @@ enum AuditAction {
   HALAQA_ATTENDANCE
   HALAQA_ATTENDANCE_EDITED
   STUDENT_ASSIGNED
+  STUDENT_UPDATED
+  STUDENT_MOVED
+  ENROLLMENT_DELETED
+  BULK_HALAQA_ACTIVITY_REGISTERATION
+  TERM_UPDATED
+  ACTIVITY_PARTICIPANT_REMOVED
 }
 
 enum AuditTarget {
@@ -513,6 +519,7 @@ enum AuditTarget {
   HALAQA
   FORM
   DELEGATE
+  ENROLLMENT
 }
 
 enum JobTitle {

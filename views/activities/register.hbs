@@ -66,7 +66,7 @@
       {{> ui/csrf}}
       {{> ui/field id="guest-name" name="fullName" label="اسم الضيف" required=true maxlength="150"}}
       {{> ui/field id="guest-guardian" name="guardianName" label="اسم ولي الأمر" required=true maxlength="150"}}
-      {{> ui/field id="guest-phone" name="guardianPhone" label="رقم هاتف ولي الأمر" type="tel" dir="ltr" required=true}}
+      {{> ui/phone-field id="guest-phone" name="guardianPhone" label="رقم هاتف ولي الأمر" required=true}}
         <input type="hidden" name="formAnswers" value="{}">
         <div data-answers-slot></div>
       <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-4">{{> ui/submit label="إضافة الضيف"}} {{> ui/cancel}}</div>

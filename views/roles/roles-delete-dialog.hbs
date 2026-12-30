@@ -11,6 +11,9 @@
       <p class="mt-3 whitespace-pre-line break-words text-sm leading-7 text-slate-600">{{role.description}}</p>
     {{/if}}
   </div>
+  {{#if accountCount}}
+    <p class="mb-3 text-sm leading-7 text-slate-600">عدد الموظفين الذين يستخدمون هذا القالب: <strong>{{accountCount}}</strong>. سيفقدون صلاحياته عند الحذف.</p>
+  {{/if}}
   <p class="mb-5 text-sm leading-7 text-red-700">هذا الإجراء نهائي ولا يمكن التراجع عنه.</p>
   <form action="/roles/delete/{{role.id}}" method="post"
         hx-post="/roles/delete/{{role.id}}"

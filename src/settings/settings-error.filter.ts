@@ -86,6 +86,7 @@ export class SettingsErrorFilter implements ExceptionFilter {
       layout: isHtmx ? false : 'main',
       isHtmx,
       activeNav: 'settings',
+      sectionTitle: 'إعدادات المركز',
       settings,
       initialSettings,
       permissions: {

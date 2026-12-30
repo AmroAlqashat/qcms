@@ -1,5 +1,6 @@
 import { canAssignScope } from '../authorization/helpers/can-assign-scope';
 import { scopeLabels } from '../common/scope-labels-map';
+import { escapeLike, plainAlef } from '../common/search-text';
 import { AuthorizationService } from '../authorization/authorization.service';
 import {
   jobTitleLabels,
@@ -29,6 +30,7 @@ import {
 } from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { generateTempPassword } from './helpers/generate-temp-password.util';
 import * as argon2 from 'argon2';
 import { FilteredStaffDto } from './dto/filter-staff.dto';
@@ -69,7 +71,7 @@ export class StaffService {
     if (!staff) throw new NotFoundException('الموظف غير موجود');
     if (staff.isSuperAdmin)
       throw new ForbiddenException(
-        'لا يمكن تغيير حالة مدير النظام أو حذفه أو تعديل صلاحياته',
+        'لا يمكن تعديل بيانات مدير النظام أو حالته أو صلاحياته أو حذفه',
       );
   }
 
@@ -420,12 +422,16 @@ export class StaffService {
     this.assertStaffScope(actorId, staffId, actorEndpointPermissionScope);
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (staffId !== actorId) await this.assertStaffManageable(staffId, tx);
         const staff = await tx.staffMembers.update({
           where: { id: staffId, isDeleted: false },
           data: {
             fullName: editStaffDto.fullName,
-            jobTitle: editStaffDto.jobTitle,
-            nationalId: editStaffDto.nationalId,
+            jobTitle:
+              actorEndpointPermissionScope === ScopeType.CENTER_WIDE
+                ? editStaffDto.jobTitle
+                : undefined,
+            nationalId: editStaffDto.nationalId.trim() || null,
             phone: editStaffDto.phoneNumber,
             dateOfBirth: editStaffDto.dateOfBirth,
           },
@@ -540,8 +546,12 @@ export class StaffService {
 
     //define search parameters
     if (searchField) {
+      const sameName = await this.prisma.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM "StaffMembers" WHERE strpos(translate(lower("fullName"),'أإآ','ااا'),${plainAlef(searchField)})>0`;
       where.OR = [
-        { fullName: { contains: searchField, mode: 'insensitive' } },
+        { id: { in: sameName.map(({ id }) => id) } },
+        { email: { contains: escapeLike(searchField), mode: 'insensitive' } },
         {
           jobTitle: {
             in: Object.values(JobTitle).filter(
@@ -595,7 +605,13 @@ export class StaffService {
     if (!staff) throw new NotFoundException('الموظف غير موجود');
     if (staff.status === 'PENDING')
       throw new BadRequestException('لا يمكن التعديل: دعوة معلّقة');
-    return { ...staff, jobTitleOptions: jobTitleOptions(staff.jobTitle) };
+    if (staffId !== actorId) await this.assertStaffManageable(staffId);
+    return {
+      ...staff,
+      jobTitleOptions: jobTitleOptions(staff.jobTitle),
+      jobTitleLabel: staff.jobTitle ? jobTitleLabels[staff.jobTitle] : '',
+      canChangeJobTitle: actorEndpointPermissionScope === ScopeType.CENTER_WIDE,
+    };
   }
 
   async showStaffFilterOptions(
@@ -808,80 +824,89 @@ export class StaffService {
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        await this.assertStaffManageable(staffId, tx);
-        const staff = await tx.staffMembers.findUnique({
-          where: { id: staffId, isDeleted: false },
-          select: { status: true },
-        });
-        if (!staff || staff.status === StaffStatus.PENDING) {
-          throw new NotFoundException('الموظف غير موجود');
-        }
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.assertStaffManageable(staffId, tx);
+          const staff = await tx.staffMembers.findUnique({
+            where: { id: staffId, isDeleted: false },
+            select: { status: true },
+          });
+          if (!staff || staff.status === StaffStatus.PENDING) {
+            throw new NotFoundException('الموظف غير موجود');
+          }
 
-        const uniqueHalaqaIds = [...new Set(halaqaIds)];
-        const activeHalaqas = await tx.halaqas.findMany({
-          where: {
-            id: { in: uniqueHalaqaIds },
-            archivedAt: null,
-          },
-          select: { id: true },
-        });
-        if (activeHalaqas.length !== uniqueHalaqaIds.length) {
-          throw new BadRequestException('اختر حلقات نشطة');
-        }
+          const uniqueHalaqaIds = [...new Set(halaqaIds)];
+          const activeHalaqas = await tx.halaqas.findMany({
+            where: {
+              id: { in: uniqueHalaqaIds },
+              archivedAt: null,
+            },
+            select: { id: true },
+          });
+          if (activeHalaqas.length !== uniqueHalaqaIds.length) {
+            throw new BadRequestException('اختر حلقات نشطة');
+          }
 
-        const activeAssignments = await tx.staffClassAssignments.findMany({
-          where: {
-            staffId,
-            endedAt: null,
-            halaqa: { archivedAt: null },
-          },
-        });
-        const assignedIds = new Set(
-          activeAssignments.map(({ halaqaId }) => halaqaId),
-        );
-        const desiredIds = new Set(uniqueHalaqaIds);
-        const toAdd = uniqueHalaqaIds.filter((id) => !assignedIds.has(id));
-        const toRemove = activeAssignments.filter(
-          ({ halaqaId }) => !desiredIds.has(halaqaId),
-        );
-
-        await this.validateStaffNotAloneInClassesAndActivities(
-          staffId,
-          toRemove,
-          [],
-          tx,
-        );
-
-        if (toRemove.length) {
-          await tx.staffClassAssignments.updateMany({
+          const activeAssignments = await tx.staffClassAssignments.findMany({
             where: {
               staffId,
-              halaqaId: { in: toRemove.map(({ halaqaId }) => halaqaId) },
               endedAt: null,
+              halaqa: { archivedAt: null },
             },
-            data: { endedAt: new Date() },
           });
-        }
-        if (toAdd.length) {
-          await tx.staffClassAssignments.createMany({
-            data: toAdd.map((halaqaId) => ({ staffId, halaqaId })),
-          });
-        }
+          const assignedIds = new Set(
+            activeAssignments.map(({ halaqaId }) => halaqaId),
+          );
+          const desiredIds = new Set(uniqueHalaqaIds);
+          const toAdd = uniqueHalaqaIds.filter((id) => !assignedIds.has(id));
+          const toRemove = activeAssignments.filter(
+            ({ halaqaId }) => !desiredIds.has(halaqaId),
+          );
 
-        if (toAdd.length || toRemove.length) {
-          await this.audit.record(tx, {
-            actorId,
-            targetType: AuditTarget.STAFF,
-            actionType: AuditAction.STAFF_UPDATED,
-            targetId: staffId,
-            isSuccess: true,
-          });
-        }
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+          await this.validateStaffNotAloneInClassesAndActivities(
+            staffId,
+            toRemove,
+            [],
+            tx,
+          );
+
+          if (toRemove.length) {
+            await tx.staffClassAssignments.updateMany({
+              where: {
+                staffId,
+                halaqaId: { in: toRemove.map(({ halaqaId }) => halaqaId) },
+                endedAt: null,
+              },
+              data: { endedAt: new Date() },
+            });
+            await tx.delegatePermissions.deleteMany({
+              where: {
+                halaqaId: { in: toRemove.map(({ halaqaId }) => halaqaId) },
+                delegate: { createdById: staffId },
+              },
+            });
+            await this.endDelegates(tx, staffId, actorId, true);
+          }
+          if (toAdd.length) {
+            await tx.staffClassAssignments.createMany({
+              data: toAdd.map((halaqaId) => ({ staffId, halaqaId })),
+            });
+          }
+
+          if (toAdd.length || toRemove.length) {
+            await this.audit.record(tx, {
+              actorId,
+              targetType: AuditTarget.STAFF,
+              actionType: AuditAction.STAFF_UPDATED,
+              targetId: staffId,
+              isSuccess: true,
+            });
+          }
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   async updateStaffActivityAssignments(
@@ -892,80 +917,93 @@ export class StaffService {
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        await this.assertStaffManageable(staffId, tx);
-        const staff = await tx.staffMembers.findUnique({
-          where: { id: staffId, isDeleted: false },
-          select: { status: true },
-        });
-        if (!staff || staff.status === StaffStatus.PENDING) {
-          throw new NotFoundException('الموظف غير موجود');
-        }
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.assertStaffManageable(staffId, tx);
+          const staff = await tx.staffMembers.findUnique({
+            where: { id: staffId, isDeleted: false },
+            select: { status: true },
+          });
+          if (!staff || staff.status === StaffStatus.PENDING) {
+            throw new NotFoundException('الموظف غير موجود');
+          }
 
-        const uniqueActivityIds = [...new Set(activityIds)];
-        const activeActivities = await tx.activities.findMany({
-          where: {
-            id: { in: uniqueActivityIds },
-            archivedAt: null,
-          },
-          select: { id: true },
-        });
-        if (activeActivities.length !== uniqueActivityIds.length) {
-          throw new BadRequestException('اختر أنشطة نشطة');
-        }
+          const uniqueActivityIds = [...new Set(activityIds)];
+          const activeActivities = await tx.activities.findMany({
+            where: {
+              id: { in: uniqueActivityIds },
+              archivedAt: null,
+            },
+            select: { id: true },
+          });
+          if (activeActivities.length !== uniqueActivityIds.length) {
+            throw new BadRequestException('اختر أنشطة نشطة');
+          }
 
-        const activeAssignments = await tx.staffActivityAssignments.findMany({
-          where: {
-            staffId,
-            endedAt: null,
-            activity: { archivedAt: null },
-          },
-        });
-        const assignedIds = new Set(
-          activeAssignments.map(({ activityId }) => activityId),
-        );
-        const desiredIds = new Set(uniqueActivityIds);
-        const toAdd = uniqueActivityIds.filter((id) => !assignedIds.has(id));
-        const toRemove = activeAssignments.filter(
-          ({ activityId }) => !desiredIds.has(activityId),
-        );
-
-        await this.validateStaffNotAloneInClassesAndActivities(
-          staffId,
-          [],
-          toRemove,
-          tx,
-        );
-
-        if (toRemove.length) {
-          await tx.staffActivityAssignments.updateMany({
+          const activeAssignments = await tx.staffActivityAssignments.findMany({
             where: {
               staffId,
-              activityId: { in: toRemove.map(({ activityId }) => activityId) },
               endedAt: null,
+              activity: { archivedAt: null },
             },
-            data: { endedAt: new Date() },
           });
-        }
-        if (toAdd.length) {
-          await tx.staffActivityAssignments.createMany({
-            data: toAdd.map((activityId) => ({ staffId, activityId })),
-          });
-        }
+          const assignedIds = new Set(
+            activeAssignments.map(({ activityId }) => activityId),
+          );
+          const desiredIds = new Set(uniqueActivityIds);
+          const toAdd = uniqueActivityIds.filter((id) => !assignedIds.has(id));
+          const toRemove = activeAssignments.filter(
+            ({ activityId }) => !desiredIds.has(activityId),
+          );
 
-        if (toAdd.length || toRemove.length) {
-          await this.audit.record(tx, {
-            actorId,
-            targetType: AuditTarget.STAFF,
-            actionType: AuditAction.STAFF_UPDATED,
-            targetId: staffId,
-            isSuccess: true,
-          });
-        }
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+          await this.validateStaffNotAloneInClassesAndActivities(
+            staffId,
+            [],
+            toRemove,
+            tx,
+          );
+
+          if (toRemove.length) {
+            await tx.staffActivityAssignments.updateMany({
+              where: {
+                staffId,
+                activityId: {
+                  in: toRemove.map(({ activityId }) => activityId),
+                },
+                endedAt: null,
+              },
+              data: { endedAt: new Date() },
+            });
+            await tx.delegatePermissions.deleteMany({
+              where: {
+                activityId: {
+                  in: toRemove.map(({ activityId }) => activityId),
+                },
+                delegate: { createdById: staffId },
+              },
+            });
+            await this.endDelegates(tx, staffId, actorId, true);
+          }
+          if (toAdd.length) {
+            await tx.staffActivityAssignments.createMany({
+              data: toAdd.map((activityId) => ({ staffId, activityId })),
+            });
+          }
+
+          if (toAdd.length || toRemove.length) {
+            await this.audit.record(tx, {
+              actorId,
+              targetType: AuditTarget.STAFF,
+              actionType: AuditAction.STAFF_UPDATED,
+              targetId: staffId,
+              isSuccess: true,
+            });
+          }
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      )
+      .catch(rethrowWriteConflict);
   }
 
   async showPendingStaff(actorEndpointPermissionScope: ScopeType) {
@@ -992,12 +1030,51 @@ export class StaffService {
     });
   }
 
+  // Ends the access of this staff member's helpers. Requests already sent stay.
+  private async endDelegates(
+    tx: Prisma.TransactionClient,
+    staffId: string,
+    actorId: string,
+    onlyWithoutPermissions = false,
+  ) {
+    const delegates = await tx.delegates.findMany({
+      where: {
+        createdById: staffId,
+        username: { not: null },
+        ...(onlyWithoutPermissions
+          ? { delegatePermissions: { none: {} } }
+          : {}),
+      },
+      select: { id: true },
+    });
+    for (const { id } of delegates) {
+      await tx.delegates.update({
+        where: { id },
+        data: {
+          username: null,
+          passwordHash: null,
+          accessExpiresAt: new Date(),
+        },
+      });
+      await tx.delegatePermissions.deleteMany({ where: { delegateId: id } });
+      await this.audit.record(tx, {
+        actorId,
+        actionType: AuditAction.DELEGATE_CANCELLED,
+        targetType: AuditTarget.DELEGATE,
+        targetId: id,
+        isSuccess: true,
+      });
+    }
+  }
+
   async deactivateStaff(
     staffId: string,
     actorId: string,
     actorEndpointPermissionScope: ScopeType,
   ) {
     this.assertActorEndpointCenterWideScope(actorEndpointPermissionScope);
+    if (staffId === actorId)
+      throw new ForbiddenException('لا يمكنك إيقاف حسابك بنفسك');
     await this.assertStaffManageable(staffId);
     const staff = await this.prisma.staffMembers.findUnique({
       where: { id: staffId, isDeleted: false },
@@ -1030,6 +1107,7 @@ export class StaffService {
             sessionVersion: { increment: 1 },
           },
         });
+        await this.endDelegates(tx, staffId, actorId);
         await this.audit.record(tx, {
           actorId,
           targetType: 'STAFF',
@@ -1140,6 +1218,7 @@ export class StaffService {
             where: { staffId, endedAt: null },
             data: { endedAt },
           });
+          await this.endDelegates(tx, staffId, actorId);
           await tx.staffMembers.update({
             where: { id: staffId, isDeleted: false },
             data: {
@@ -1199,6 +1278,7 @@ export class StaffService {
         where: { id: staffId, isDeleted: false },
         data: {
           passwordHash,
+          mustChangePassword: true,
           sessionVersion: { increment: 1 },
         },
       });
@@ -1393,6 +1473,7 @@ export class StaffService {
       db.halaqas.findMany({
         where: {
           id: { in: classAssignments.map(({ halaqaId }) => halaqaId) },
+          archivedAt: null,
           staffAssignments: { some: { staffId, endedAt: null } },
         },
         select: {
@@ -1400,7 +1481,11 @@ export class StaffService {
           _count: {
             select: {
               staffAssignments: {
-                where: { endedAt: null, staff: { isDeleted: false } },
+                where: {
+                  endedAt: null,
+                  staffId: { not: staffId },
+                  staff: { isDeleted: false, status: StaffStatus.ACTIVE },
+                },
               },
             },
           },
@@ -1409,6 +1494,7 @@ export class StaffService {
       db.activities.findMany({
         where: {
           id: { in: activityAssignments.map(({ activityId }) => activityId) },
+          archivedAt: null,
           staffAssignments: { some: { staffId, endedAt: null } },
         },
         select: {
@@ -1416,7 +1502,11 @@ export class StaffService {
           _count: {
             select: {
               staffAssignments: {
-                where: { endedAt: null, staff: { isDeleted: false } },
+                where: {
+                  endedAt: null,
+                  staffId: { not: staffId },
+                  staff: { isDeleted: false, status: StaffStatus.ACTIVE },
+                },
               },
             },
           },
@@ -1425,10 +1515,10 @@ export class StaffService {
     ]);
 
     const soleStaffHalaqas = halaqas
-      .filter(({ _count }) => _count.staffAssignments === 1)
+      .filter(({ _count }) => _count.staffAssignments === 0)
       .map(({ name }) => name);
     const soleStaffActivities = activities
-      .filter(({ _count }) => _count.staffAssignments === 1)
+      .filter(({ _count }) => _count.staffAssignments === 0)
       .map(({ name }) => name);
 
     if (soleStaffHalaqas.length || soleStaffActivities.length) {

@@ -1,0 +1,8 @@
+{{#> ui/dialog id="remove-guardian" icon="trash" heading="إزالة ربط ولي الأمر" description=student.fullName danger=true}}
+  <form action="/students/{{student.id}}/guardians/{{guardian.id}}/delete" method="post" hx-post="/students/{{student.id}}/guardians/{{guardian.id}}/delete" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="space-y-4">
+    {{> ui/csrf}}
+    <div data-form-message></div>
+    <p class="text-sm leading-7 text-slate-600">سيُزال ربط <strong>{{guardian.fullName}}</strong> بهذا الطالب فقط، وتبقى بياناته محفوظة.</p>
+    <div class="flex flex-wrap gap-3">{{> ui/submit label="إزالة الربط" danger=true}} {{> ui/cancel}}</div>
+  </form>
+{{/ui/dialog}}

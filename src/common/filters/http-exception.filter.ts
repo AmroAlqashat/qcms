@@ -67,7 +67,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     });
   }
 
-  private getMessage(body: unknown): string {
+  protected getMessage(body: unknown): string {
     if (typeof body === 'string') return body;
     if (typeof body === 'object' && body !== null) {
       const { errors, message } = body as {

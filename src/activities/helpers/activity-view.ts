@@ -9,7 +9,7 @@ export function activityView<T extends { level: ActivityLevel; date: Date }>(
       activity.level === ActivityLevel.CENTER_WIDE
         ? 'نشاط على مستوى المركز'
         : 'نشاط خاص بحلقة',
-    dateLabel: new Intl.DateTimeFormat('ar-JO', {
+    dateLabel: new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: 'Asia/Amman',

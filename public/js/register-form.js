@@ -68,13 +68,38 @@
       submitLabel.textContent = busy ? 'جارٍ الإرسال…' : 'إرسال الطلب';
     }
 
+    const lookupBox = page.querySelector('[data-register-lookup-box]');
     const lookupButton = page.querySelector('[data-register-lookup]');
-    form.getComponent('dateOfBirth').element.after(lookupButton);
+    const lookupLabel = page.querySelector('[data-register-lookup-label]');
+    const lookupMessage = page.querySelector('[data-register-lookup-message]');
+    form.getComponent('studentIdentity').element.after(lookupBox);
+
+    const lookupColors = {
+      success: 'text-[#1f7a4d]',
+      info: 'text-[#92600c]',
+      error: 'text-red-700',
+    };
+    function showLookupMessage(type, message) {
+      lookupMessage.classList.remove(...Object.values(lookupColors));
+      lookupMessage.classList.add(lookupColors[type]);
+      lookupMessage.textContent = message;
+      lookupMessage.hidden = false;
+    }
+
+    // What the last lookup filled in; cleared before another student's data.
+    let filled = {};
+    function fill(answers) {
+      const cleared = Object.fromEntries(Object.keys(filled).map((key) => [key, '']));
+      form.submission = { data: { ...form.submission.data, ...cleared, ...answers } };
+      filled = answers;
+    }
 
     lookupButton.addEventListener('click', async () => {
       errorBox.hidden = true;
+      lookupMessage.hidden = true;
       const { nationality, nationalId, passportNumber, dateOfBirth } = form.submission.data;
       lookupButton.disabled = true;
+      lookupLabel.textContent = 'جارٍ البحث…';
       try {
         const response = await fetch(page.dataset.action + '/lookup', {
           method: 'POST',
@@ -91,15 +116,23 @@
         const body = await response.json().catch(() => ({}));
 
         if (response.ok) {
-          form.submission = { data: { ...form.submission.data, ...body } };
+          fill(body);
+          showLookupMessage('success', 'وجدنا بيانات الطالب وعبّأناها. راجعها وعدّل ما تغيّر.');
+        } else if (response.status === 404) {
+          fill({});
+          showLookupMessage(
+            'info',
+            'لم نجد طالبًا بهذا الرقم وتاريخ الميلاد. إن كان طالبًا جديدًا فأكمل تعبئة النموذج، وإلا فتأكد من الرقم والتاريخ.',
+          );
         } else {
-          const message = Array.isArray(body.message) ? body.message[0] : body.message;
-          showError(message ?? 'تعذر جلب البيانات. حاول مرة أخرى.');
+          const [error] = Object.values(body.errors ?? {});
+          showLookupMessage('error', error ?? body.message ?? 'تعذر جلب البيانات. حاول مرة أخرى.');
         }
       } catch {
-        showError('تعذر الاتصال بالخادم. تحقق من اتصالك ثم حاول مرة أخرى.');
+        showLookupMessage('error', 'تعذر الاتصال بالخادم. تحقق من اتصالك ثم حاول مرة أخرى.');
       }
       lookupButton.disabled = false;
+      lookupLabel.textContent = 'تعبئة بيانات الطالب';
     });
 
     page.addEventListener('submit', async (event) => {

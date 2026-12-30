@@ -78,6 +78,7 @@ export class RolesErrorFilter implements ExceptionFilter {
         .setHeader('X-QCMS-Fragment', 'true')
         .render('roles/roles-delete-dialog', {
           activeNav: 'roles',
+          sectionTitle: 'قوالب الصلاحيات',
           role,
           errors: details.errors,
           error: details.errors ? undefined : exception.message,
@@ -110,6 +111,7 @@ export class RolesErrorFilter implements ExceptionFilter {
       .setHeader('X-QCMS-Fragment', 'true')
       .render('roles/roles-editor', {
         activeNav: 'roles',
+        sectionTitle: 'قوالب الصلاحيات',
         role: {
           ...role,
           name:

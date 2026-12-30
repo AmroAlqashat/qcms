@@ -73,6 +73,21 @@ export class AuthService {
       return `/staff/${staff.id}`;
     }
 
+    // An admin made this password, so the staff member must choose their own.
+    if (staff.status === StaffStatus.ACTIVE && staff.mustChangePassword) {
+      await regenerateSession(request);
+
+      request.session.onboardingStep = {
+        staffId: staff.id,
+        sessionVersion: staff.sessionVersion,
+        step: 'CHANGE_PASSWORD',
+        startedAt: Date.now(),
+        passwordOnly: true,
+      };
+      await saveSession(request);
+      return '/auth/onboarding/change-password';
+    }
+
     //inactive account
     if (staff.status === StaffStatus.INACTIVE)
       throw new UnauthorizedException(
@@ -237,18 +252,19 @@ export class AuthService {
     if (
       !staff ||
       !staff.passwordHash ||
-      staff.status !== StaffStatus.PENDING ||
+      staff.status === StaffStatus.INACTIVE ||
       !staff.mustChangePassword
     ) {
       throw new UnauthorizedException('لا يمكن تغيير كلمة المرور');
     }
 
     if (
-      !staff.fullName ||
-      !staff.jobTitle ||
-      !staff.nationalId ||
-      !staff.phone ||
-      !staff.dateOfBirth
+      staff.status === StaffStatus.PENDING &&
+      (!staff.fullName ||
+        !staff.jobTitle ||
+        !staff.nationalId ||
+        !staff.phone ||
+        !staff.dateOfBirth)
     ) {
       throw new ConflictException('يجب إكمال الملف الشخصي أولًا');
     }
@@ -271,7 +287,7 @@ export class AuthService {
         where: {
           id: staffId,
           sessionVersion,
-          status: StaffStatus.PENDING,
+          status: staff.status,
           isDeleted: false,
           mustChangePassword: true,
         },
@@ -291,7 +307,10 @@ export class AuthService {
 
       await this.audit.record(tx, {
         actorId: staffId,
-        actionType: AuditAction.STAFF_ONBOARDING_COMPLETED,
+        actionType:
+          staff.status === StaffStatus.PENDING
+            ? AuditAction.STAFF_ONBOARDING_COMPLETED
+            : AuditAction.STAFF_UPDATED,
         targetType: AuditTarget.STAFF,
         targetId: staffId,
         isSuccess: true,

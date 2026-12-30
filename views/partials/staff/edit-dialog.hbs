@@ -38,20 +38,25 @@
       label="الرقم الوطني"
       value=staff.nationalId
       required=true
-      maxlength="15"
+      maxlength="20"
       error=errors.nationalId
     }}
-    {{> staff/job-title-select id="edit-job-title" options=staff.jobTitleOptions error=errors.jobTitle}}
+    {{#if staff.canChangeJobTitle}}
+      {{> staff/job-title-select id="edit-job-title" options=staff.jobTitleOptions error=errors.jobTitle}}
+    {{else}}
+      <div class='rounded-xl border border-slate-200 p-4'>
+        <p class='text-sm font-bold'>المسمى الوظيفي</p>
+        <p class='mt-1 text-sm text-slate-600'>{{#if staff.jobTitleLabel}}{{staff.jobTitleLabel}}{{else}}غير محدد{{/if}}</p>
+        <p class='mt-2 text-xs text-slate-600'>تغيير المسمى من صلاحية إدارة المركز.</p>
+      </div>
+    {{/if}}
     <div class='grid gap-4 sm:grid-cols-2'>
-      {{> ui/field
+      {{> ui/phone-field
         id="edit-phone"
         name="phoneNumber"
         label="الهاتف"
-        type="tel"
         value=staff.phone
         required=true
-        dir="ltr"
-        maxlength="15"
         error=errors.phoneNumber
       }}
       {{> ui/field

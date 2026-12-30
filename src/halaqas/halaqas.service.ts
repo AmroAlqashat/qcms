@@ -8,6 +8,7 @@ import {
 import {
   AuditAction,
   AuditTarget,
+  Prisma,
   ScopeType,
 } from '../prisma/generated/client';
 import { AuditService } from '../audit/audit.service';
@@ -15,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { createHalaqaDto } from './dto/create-halaqa.dto';
 import { HalaqaAttendanceDto } from './dto/halaqa-attendance.dto';
-import { isMeetingDay, today } from './helpers/session-day';
+import { isInTerm, isMeetingDay, today } from './helpers/session-day';
 
 @Injectable()
 export class HalaqasService {
@@ -76,7 +77,19 @@ export class HalaqasService {
     });
   }
 
+  // An archived halaqa keeps the students who were moved out of it later.
+  private async studentsIn(id: string): Promise<Prisma.EnrollmentsWhereInput> {
+    const halaqa = await this.prisma.halaqas.findUnique({
+      where: { id },
+      select: { archivedAt: true },
+    });
+    return halaqa?.archivedAt
+      ? { OR: [{ endedAt: null }, { endedAt: { gte: halaqa.archivedAt } }] }
+      : { endedAt: null };
+  }
+
   async getHalaqa(id: string, actorId: string, scope: ScopeType) {
+    const enrolled = await this.studentsIn(id);
     const halaqa = await this.prisma.halaqas.findFirst({
       where: { id, ...this.visibility(actorId, scope) },
       select: {
@@ -85,9 +98,17 @@ export class HalaqasService {
         archivedAt: true,
         meetingDays: true,
         term: { select: { id: true, termId: true } },
+        enrollments: {
+          where: enrolled,
+          orderBy: { student: { fullName: 'asc' } },
+          select: {
+            enrolledAt: true,
+            student: { select: { id: true, fullName: true } },
+          },
+        },
         _count: {
           select: {
-            enrollments: { where: { endedAt: null } },
+            enrollments: { where: enrolled },
             staffAssignments: { where: { endedAt: null } },
           },
         },
@@ -209,11 +230,13 @@ export class HalaqasService {
         name: true,
         archivedAt: true,
         meetingDays: true,
+        term: { select: { startDate: true, endDate: true } },
         enrollments: {
-          where: { endedAt: null },
+          where: await this.studentsIn(id),
           orderBy: { student: { fullName: 'asc' } },
           select: {
             id: true,
+            enrolledAt: true,
             student: { select: { fullName: true } },
             halaqaAttendances: {
               where: { sessionDate: new Date(date) },
@@ -224,12 +247,18 @@ export class HalaqasService {
       },
     });
     if (!halaqa) throw new NotFoundException('الحلقة غير موجودة');
-    return halaqa;
+    return {
+      ...halaqa,
+      enrollments: halaqa.enrollments.filter(
+        ({ enrolledAt, halaqaAttendances }) =>
+          halaqaAttendances.length || today(enrolledAt) <= date,
+      ),
+    };
   }
 
   async getLastSessionDate(id: string) {
     const last = await this.prisma.halaqaAttendances.findFirst({
-      where: { enrollment: { halaqaId: id, endedAt: null } },
+      where: { enrollment: { halaqaId: id, ...(await this.studentsIn(id)) } },
       orderBy: { sessionDate: 'desc' },
       select: { sessionDate: true },
     });
@@ -251,7 +280,7 @@ export class HalaqasService {
         name: true,
         archivedAt: true,
         enrollments: {
-          where: { endedAt: null },
+          where: await this.studentsIn(id),
           orderBy: { student: { fullName: 'asc' } },
           select: {
             student: { select: { fullName: true } },
@@ -282,17 +311,28 @@ export class HalaqasService {
             where: { id, archivedAt: null, ...this.visibility(actorId, scope) },
             select: {
               meetingDays: true,
-              enrollments: { where: { endedAt: null }, select: { id: true } },
+              term: { select: { startDate: true, endDate: true } },
+              enrollments: {
+                where: { endedAt: null },
+                select: { id: true, enrolledAt: true },
+              },
             },
           });
           if (!halaqa)
             throw new NotFoundException('الحلقة غير موجودة أو مؤرشفة');
           if (dto.date > today(takenAt))
             throw new ForbiddenException('لا يمكن تسجيل حضور يوم لم يأتِ بعد');
+          if (!isInTerm(halaqa.term, dto.date))
+            throw new ForbiddenException('هذا اليوم خارج تواريخ الفصل');
           if (!isMeetingDay(halaqa.meetingDays, dto.date))
             throw new ForbiddenException('لا تلتقي الحلقة في هذا اليوم');
 
-          const ids = new Set(halaqa.enrollments.map((e) => e.id));
+          // Only the students who had joined by that day.
+          const ids = new Set(
+            halaqa.enrollments
+              .filter((e) => today(e.enrolledAt) <= dto.date)
+              .map((e) => e.id),
+          );
           if (
             dto.students.length !== ids.size ||
             dto.students.some((student) => !ids.has(student.enrollmentId))

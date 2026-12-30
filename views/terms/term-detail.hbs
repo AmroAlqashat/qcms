@@ -6,6 +6,12 @@
         <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#a8dfdc] bg-[#f0faf9] text-[#287a73]" aria-hidden="true">{{> ui/icon name="calendar" class="h-7 w-7"}}</span>
         <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 id="term-title" class="text-2xl font-extrabold sm:text-3xl">الفصل <bdi>{{term.termId}}</bdi></h1><span class="inline-flex items-center gap-2 rounded-full bg-[#e3f2ef] px-3 py-1 text-xs font-bold text-[#216c65]"><span class="h-1.5 w-1.5 rounded-full bg-[#287a73]" aria-hidden="true"></span>نشط</span></div><p class="mt-2 text-sm text-slate-500">{{term.typeLabel}} · إدارة الحلقات المرتبطة بالفصل</p></div>
       </div>
+      {{#if permissions.canEditTerm}}{{#unless term.isContinuous}}
+        <a href="/terms/{{term.id}}/edit" hx-get="/terms/{{term.id}}/edit" hx-target="#modal-root" aria-haspopup="dialog"
+          class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] bg-white px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-[#287a73]">
+          {{> ui/icon name="edit" class="h-4 w-4"}}تعديل التواريخ
+        </a>
+      {{/unless}}{{/if}}
     </div>
   </header>
 

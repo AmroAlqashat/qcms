@@ -20,6 +20,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { CreateActivityErrorFilter } from './filters/create-activity-error.filter';
+import { StudentFormErrorFilter } from '../students/filters/student-form-error.filter';
 import {
   ActivityAttendanceDto,
   RegisterActivityDto,
@@ -35,6 +36,25 @@ export class ActivitiesController {
     private readonly activitiesService: ActivitiesService,
     private readonly authorizationService: AuthorizationService,
   ) {}
+
+  @Post('register-a-halaqa-in-an-activity/:activityId/:halaqaId')
+  @Permission({
+    permission_action: 'create',
+    permission_resource: 'activity_participants',
+  })
+  async registerHalaqaInActivity(
+    @Param('activityId') activitId: string,
+    @Param('halaqaId') halaqaId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    await this.activitiesService.registerHalaqa(
+      activitId,
+      halaqaId,
+      actor.id,
+      scope,
+    );
+  }
 
   @Get()
   @Permission({
@@ -156,13 +176,14 @@ export class ActivitiesController {
       // Taking attendance needs the names; the answers need their own permission.
       canViewParticipants: canViewAnswers || canUpdateParticipants,
       canViewAnswers,
+      canRemoveParticipants: !archived && (await permits('delete')),
       requestSent: req.query.requestSent === '1',
       registrationOpen: !archived && isRegistrationOpen(activity),
       // Full link to share (WhatsApp...): the address the staff member used
       // to open the app, so it also works from a phone on the LAN.
       applyUrl: `${req.protocol}://${req.get('host')}/applications/activities/${activity.id}`,
       closeDateLabel: activity.formClosesAt
-        ? new Intl.DateTimeFormat('ar-JO', {
+        ? new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
             dateStyle: 'medium',
             timeStyle: 'short',
             timeZone: 'Asia/Amman',
@@ -283,6 +304,60 @@ export class ActivitiesController {
       heading: `إجابات ${answers.name}`,
       sectionTitle: 'إجابات المشارك',
     };
+  }
+
+  @Get(':id/participants/:participantId/delete')
+  @Permission({
+    permission_resource: 'activity_participants',
+    permission_action: 'delete',
+  })
+  @Render('activities/remove-participant-dialog')
+  async showRemoveParticipantDialog(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('participantId', ParseUUIDPipe) participantId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const { student, guest } =
+      await this.activitiesService.getRemovableParticipant(
+        id,
+        participantId,
+        actor.id,
+        scope,
+      );
+    return {
+      activityId: id,
+      participantId,
+      name: student?.fullName ?? guest?.fullName,
+      activeNav: 'activities',
+      sectionTitle: 'إزالة مشارك',
+    };
+  }
+
+  @Post(':id/participants/:participantId/delete')
+  @Permission({
+    permission_resource: 'activity_participants',
+    permission_action: 'delete',
+  })
+  @UseFilters(StudentFormErrorFilter)
+  async removeParticipant(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('participantId', ParseUUIDPipe) participantId: string,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    await this.activitiesService.removeParticipant(
+      id,
+      participantId,
+      actor.id,
+      scope,
+    );
+    const url = '/activities/' + id;
+    if (req.get('HX-Request') === 'true')
+      return res.set('HX-Redirect', url).status(204).send();
+    return res.redirect(303, url);
   }
 
   @Get('register/:id')

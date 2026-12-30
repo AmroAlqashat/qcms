@@ -5,16 +5,19 @@
 // and every date is set relative to today, so "yesterday" stays yesterday.
 // Never run it on a real center's database.
 import 'dotenv/config';
+import 'reflect-metadata';
 import {
   ActivityLevel,
   AttendanceStatus,
   BuiltInFormPurpose,
+  DelegateRequestStatus,
   JobTitle,
   Prisma,
   PrismaClient,
   RegistrationStatus,
   ScopeType,
   StaffStatus,
+  StudentHalaqaAttendance,
   TermType,
 } from '../src/prisma/generated/client';
 import { createPrismaAdapter } from '../src/prisma/prisma-adapter';
@@ -22,6 +25,11 @@ import * as argon2 from 'argon2';
 import { initializeSuperadmin } from '../src/setup/helpers/initialize-superadmin';
 import { validateFormComponents } from '../src/forms/helpers/validate-form-components';
 import { validateFormAnswers } from '../src/forms/helpers/validate-form-answers';
+import {
+  type DelegateActionKey,
+  delegateActions,
+} from '../src/delegates/delegate-actions';
+import { isMeetingDay, today } from '../src/halaqas/helpers/session-day';
 import { seedPermissions } from './seed-permissions';
 import {
   BUILT_IN_FORMS,
@@ -201,7 +209,7 @@ const answers = (overrides: Record<string, unknown> = {}) => ({
   nickname: 'أبو حمزة',
   age: 12,
   contactEmail: 'parent@example.com',
-  contactPhone: '0791234567',
+  contactPhone: '+962791234567',
   shirtSize: 'm',
   transport: 'bus',
   meals: { breakfast: true, lunch: false },
@@ -347,7 +355,7 @@ function assertValid() {
       nationalId: '9900000099',
       dateOfBirth: '2014-01-01T00:00:00.000Z',
       guardianFullName: 'ولي أمر تجريبي',
-      guardianPrimaryPhone: '0790000000',
+      guardianPrimaryPhone: '+962790000000',
       ...registrationAnswers('none', 'no'),
     },
   );
@@ -403,15 +411,29 @@ async function main() {
       id: true,
       allowedScopes: true,
       permission_resources: { select: { eng_name: true } },
+      permission_actions: { select: { eng_name: true } },
     },
   });
+  const permissionId = (resource: string, action: string) =>
+    permissions.find(
+      (p) =>
+        p.permission_resources.eng_name === resource &&
+        p.permission_actions.eng_name === action,
+    )!.id;
+  // Everyone lands on their own profile after signing in.
+  const ownProfile = {
+    permissionId: permissionId('staff_members', 'read'),
+    scopeType: ScopeType.OWN_ACCOUNT,
+  };
   const SUPERVISOR_RESOURCES = new Set([
     'terms',
     'halaqas',
+    'halaqa_attendance',
     'activities',
     'activity_participants',
     'students',
     'enrollments',
+    'term_registrations',
     'forms',
     'archive',
   ]);
@@ -438,24 +460,30 @@ async function main() {
   const supervisorRoleId = await upsertRole(
     'مشرف الأنشطة',
     'إدارة الفصول والحلقات والأنشطة والنماذج على مستوى المركز (بيانات تجريبية).',
-    permissions
-      .filter(
-        (p) =>
-          SUPERVISOR_RESOURCES.has(p.permission_resources.eng_name) &&
-          p.allowedScopes.includes(ScopeType.CENTER_WIDE),
-      )
-      .map((p) => ({ permissionId: p.id, scopeType: ScopeType.CENTER_WIDE })),
+    [
+      ownProfile,
+      ...permissions
+        .filter(
+          (p) =>
+            SUPERVISOR_RESOURCES.has(p.permission_resources.eng_name) &&
+            p.allowedScopes.includes(ScopeType.CENTER_WIDE),
+        )
+        .map((p) => ({ permissionId: p.id, scopeType: ScopeType.CENTER_WIDE })),
+    ],
   );
   // Every permission that can be limited to the teacher's own halaqas.
   const teacherRoleId = await upsertRole(
     'معلم',
     'صلاحيات على الحلقات المسندة للمعلم فقط (بيانات تجريبية).',
-    permissions
-      .filter((p) => p.allowedScopes.includes(ScopeType.ASSIGNED_CLASS))
-      .map((p) => ({
-        permissionId: p.id,
-        scopeType: ScopeType.ASSIGNED_CLASS,
-      })),
+    [
+      ownProfile,
+      ...permissions
+        .filter((p) => p.allowedScopes.includes(ScopeType.ASSIGNED_CLASS))
+        .map((p) => ({
+          permissionId: p.id,
+          scopeType: ScopeType.ASSIGNED_CLASS,
+        })),
+    ],
   );
 
   // A role nobody holds: shows in the roles list with 0 staff.
@@ -554,7 +582,7 @@ async function main() {
       mustChangePassword: !row.canLogin,
       isDeleted: row.isDeleted ?? false,
       nationalId: row.fullName ? `20000000${index}` : null,
-      phone: row.fullName ? `079000000${index}` : null,
+      phone: row.fullName ? `+96279000000${index}` : null,
       dateOfBirth: row.fullName ? birthDate(`199${index}-03-1${index}`) : null,
     };
     const saved = await prisma.staffMembers.upsert({
@@ -572,30 +600,21 @@ async function main() {
       });
   }
 
-  // A direct grant (no role): finance can read forms.
-  const formsRead = await prisma.permissions.findFirstOrThrow({
-    where: {
-      permission_resources: { eng_name: 'forms' },
-      permission_actions: { eng_name: 'read' },
-    },
-    select: { id: true },
-  });
-  await prisma.directPermissionGrants.upsert({
-    where: {
-      staffId_permissionId_scopeType: {
-        staffId: staff.finance,
-        permissionId: formsRead.id,
-        scopeType: ScopeType.CENTER_WIDE,
-      },
-    },
-    update: { revokedAt: null },
-    create: {
-      staffId: staff.finance,
-      permissionId: formsRead.id,
+  // Direct grants (no role): finance can read forms and their own profile.
+  for (const grant of [
+    {
+      permissionId: permissionId('forms', 'read'),
       scopeType: ScopeType.CENTER_WIDE,
-      grantedById: adminId,
     },
-  });
+    ownProfile,
+  ])
+    await prisma.directPermissionGrants.upsert({
+      where: {
+        staffId_permissionId_scopeType: { staffId: staff.finance, ...grant },
+      },
+      update: { revokedAt: null },
+      create: { staffId: staff.finance, ...grant, grantedById: adminId },
+    });
 
   // Finance once had the supervisor role; it was revoked (history only).
   await prisma.roleStaffAssignments.upsert({
@@ -689,6 +708,23 @@ async function main() {
       meetingDays: schedule([4], '16:00', '18:00'),
       archivedAt: at(-3, '12:00'),
     },
+    {
+      // Meets every day, so attendance can be taken on any day.
+      key: 'ali',
+      id: id('0a1a', 6),
+      name: 'حلقة علي (كل يوم)',
+      termId: terms['20262'],
+      meetingDays: schedule([0, 1, 2, 3, 4, 5, 6], '18:00', '19:00'),
+      archivedAt: null,
+    },
+    {
+      key: 'empty',
+      id: id('0a1a', 7),
+      name: 'حلقة بلال (بلا معلم ولا طلاب)',
+      termId: terms['20261'],
+      meetingDays: schedule([1], '16:00', '18:00'),
+      archivedAt: null,
+    },
   ];
   const halaqas: Record<string, string> = {};
   for (const { key, id: halaqaId, ...data } of halaqaRows) {
@@ -721,6 +757,25 @@ async function main() {
       halaqaId: halaqas.abuBakr,
       endedAt: at(-20, '12:00'),
     },
+    {
+      id: id('0c1a', 4),
+      staffId: staff.teacher2,
+      halaqaId: halaqas.fajr,
+      endedAt: null,
+    },
+    // Two teachers on the same halaqa.
+    {
+      id: id('0c1a', 5),
+      staffId: staff.teacher1,
+      halaqaId: halaqas.ali,
+      endedAt: null,
+    },
+    {
+      id: id('0c1a', 6),
+      staffId: staff.teacher2,
+      halaqaId: halaqas.ali,
+      endedAt: null,
+    },
   ];
   for (const row of classAssignments)
     await prisma.staffClassAssignments.upsert({
@@ -730,12 +785,25 @@ async function main() {
     });
 
   // ---------- students ----------
-  const studentRows = [
+  const studentRows: {
+    key: string;
+    nationalId?: string;
+    nationality?: string;
+    passportNumber?: string;
+    fullName: string;
+    dob: string;
+    phone: string;
+    school: string;
+    notes?: string;
+    expected: string;
+  }[] = [
     {
       key: 'ahmad',
       nationalId: '9900000001',
       fullName: 'أحمد علي',
       dob: '2013-04-12',
+      phone: '+962786000001',
+      school: 'مدرسة النور',
       expected: 'يقبل في أنشطة حلقة أبي بكر وأنشطة المركز',
     },
     {
@@ -743,6 +811,8 @@ async function main() {
       nationalId: '9900000002',
       fullName: 'سارة محمود',
       dob: '2012-09-03',
+      phone: '+962786000002',
+      school: 'مدرسة خديجة',
       expected: 'نُقلت إلى حلقة عمر: تُرفض في نشاط حلقة أبي بكر',
     },
     {
@@ -750,6 +820,8 @@ async function main() {
       nationalId: '9900000003',
       fullName: 'يوسف خالد',
       dob: '2014-01-25',
+      phone: '+962786000003',
+      school: 'مدرسة الأقصى',
       expected: 'انتهى تسجيله في أبي بكر: يُرفض في نشاطها',
     },
     {
@@ -757,6 +829,8 @@ async function main() {
       nationalId: '9900000004',
       fullName: 'مريم سعيد',
       dob: '2011-11-30',
+      phone: '+962786000004',
+      school: 'مدرسة خديجة',
       expected: 'غير مسجلة في حلقة: أنشطة المركز فقط',
     },
     {
@@ -764,6 +838,8 @@ async function main() {
       nationalId: '9900000005',
       fullName: 'خالد يوسف',
       dob: '2013-07-07',
+      phone: '+962786000005',
+      school: 'مدرسة الفاروق',
       expected: 'مسجّل مسبقًا في رحلة الحديقة: 409',
     },
     {
@@ -771,6 +847,8 @@ async function main() {
       nationalId: '9900000006',
       fullName: 'ليلى أحمد',
       dob: '2013-04-12',
+      phone: '+962786000006',
+      school: 'مدرسة خديجة',
       expected: 'نفس تاريخ ميلاد أحمد: يقبل بشكل طبيعي',
     },
     {
@@ -778,20 +856,268 @@ async function main() {
       nationalId: '9900000007',
       fullName: 'نور حسن',
       dob: '2012-02-02',
+      phone: '+962786000007',
+      school: 'مدرسة الزهراء',
       expected:
         'تسجيلها في حلقة عثمان المؤرشفة لا يُحتسب: تُرفض في أنشطة الحلقات',
+    },
+    {
+      key: 'omarSamer',
+      nationalId: '9900000008',
+      fullName: 'عمر سامر',
+      dob: '2013-02-10',
+      phone: '+962785000001',
+      school: 'مدرسة الأقصى',
+      expected: 'حاضر دائمًا: 100%',
+    },
+    {
+      key: 'zaid',
+      nationalId: '9900000009',
+      fullName: 'زيد ماهر',
+      dob: '2012-06-18',
+      phone: '+962786000009',
+      school: 'مدرسة الأقصى',
+      expected: 'يتأخر كثيرًا',
+    },
+    {
+      key: 'hamza',
+      nationalId: '9900000010',
+      fullName: 'حمزة ماهر',
+      dob: '2014-03-22',
+      phone: '+962786000010',
+      school: 'مدرسة النور',
+      expected: 'أخو زيد، يغيب كثيرًا',
+    },
+    {
+      key: 'bilal',
+      nationalId: '9900000011',
+      fullName: 'بلال رامي',
+      dob: '2013-10-05',
+      phone: '+962786000011',
+      school: 'مدرسة الفاروق',
+      notes: 'مراجعات طبية أسبوعية، يُعذر عند الغياب.',
+      expected: 'يغيب بعذر كثيرًا',
+    },
+    {
+      key: 'anas',
+      nationalId: '9900000012',
+      fullName: 'أنس فراس',
+      dob: '2012-12-01',
+      phone: '+962786000012',
+      school: 'مدرسة الأقصى',
+      expected: 'غائب دائمًا: 0%',
+    },
+    {
+      key: 'tariq',
+      nationalId: '9900000013',
+      fullName: 'طارق زياد',
+      dob: '2011-08-14',
+      phone: '+962785000002',
+      school: 'مدرسة النور',
+      expected: 'متأخر دائمًا: 100%',
+    },
+    {
+      key: 'ahmad2',
+      nationalId: '9900000014',
+      fullName: 'أحمد علي',
+      dob: '2012-05-20',
+      phone: '+962786000014',
+      school: 'مدرسة الفاروق',
+      expected: 'نفس اسم طالب آخر، برقم وطني مختلف',
+    },
+    {
+      key: 'ibrahim',
+      nationalId: '9900000015',
+      fullName: 'إبراهيم سعيد',
+      dob: '2013-01-09',
+      phone: '+962786000015',
+      school: 'مدرسة الأقصى',
+      expected: 'خرج من أبي بكر ثم عاد: تُحسب أيام عودته فقط',
+    },
+    {
+      key: 'hana',
+      nationalId: '9900000016',
+      fullName: 'هناء وليد',
+      dob: '2012-04-04',
+      phone: '+962786000016',
+      school: 'مدرسة خديجة',
+      expected: 'في حلقتين معًا (عمر والفجر)، ولها وليّا أمر',
+    },
+    {
+      key: 'rama',
+      nationalId: '9900000017',
+      fullName: 'راما وليد',
+      dob: '2014-07-19',
+      phone: '+962786000017',
+      school: 'مدرسة خديجة',
+      expected: 'أخت هناء',
+    },
+    {
+      key: 'dana',
+      nationalId: '9900000018',
+      fullName: 'دانا سامي',
+      dob: '2013-03-03',
+      phone: '+962786000018',
+      school: 'مدرسة خديجة',
+      expected: 'سُجلت اليوم: لا حضور لها بعد',
+    },
+    {
+      key: 'salma',
+      fullName: 'سلمى حسين',
+      dob: '2012-10-27',
+      phone: '+962786000019',
+      school: 'مدرسة الزهراء',
+      nationality: 'syria',
+      passportNumber: 'N0099001',
+      expected: 'جواز سفر سوري',
+    },
+    {
+      key: 'jana',
+      nationalId: '9900000020',
+      fullName: 'جنى عماد',
+      dob: '2013-09-16',
+      phone: '+962786000020',
+      school: 'مدرسة خديجة',
+      expected: 'سُجلت قبل 8 أيام: أيامها أقل من غيرها',
+    },
+    {
+      key: 'longName',
+      nationalId: '9900000021',
+      fullName:
+        'عبد الرحمن محمد عبد اللطيف إسماعيل الحسيني الهاشمي النتشة التميمي',
+      dob: '2011-01-31',
+      phone: '+962786000021',
+      school: 'مدرسة الملك عبد الله الثاني الثانوية الشاملة للبنين',
+      notes:
+        'ملاحظة طويلة لاختبار العرض: يحتاج إلى الجلوس في الصف الأول بسبب ضعف النظر، ويفضّل التواصل مع والده مساءً بعد صلاة العشاء.\nسطر ثانٍ من الملاحظة.',
+      expected: 'اسم وملاحظات طويلة',
+    },
+    {
+      key: 'adult',
+      fullName: 'مصطفى إبراهيم',
+      dob: '2004-05-05',
+      school: 'جامعة الأردن',
+      nationality: 'egypt',
+      passportNumber: 'A0099002',
+      phone: '+962785000003',
+      expected: 'بالغ بجواز سفر مصري، بلا ولي أمر ولم يرسل النموذج',
+    },
+    {
+      key: 'musab',
+      nationalId: '9900000023',
+      fullName: 'مصعب نادر',
+      dob: '2010-11-11',
+      phone: '+962786000023',
+      school: 'مدرسة الفاروق',
+      expected: 'منتظم في حلقة الفجر',
+    },
+    {
+      key: 'muadh',
+      nationalId: '9900000024',
+      fullName: 'معاذ نادر',
+      dob: '2012-08-08',
+      phone: '+962786000024',
+      school: 'مدرسة الأقصى',
+      expected: 'منتظم في حلقة الفجر، أخو مصعب',
+    },
+    {
+      key: 'siraj',
+      nationalId: '9900000025',
+      fullName: 'سراج بهاء',
+      dob: '2013-06-06',
+      phone: '+962786000025',
+      school: 'مدرسة النور',
+      expected: 'منتظم في حلقة الفجر',
+    },
+    {
+      key: 'yazan',
+      nationalId: '9900000026',
+      fullName: 'يزن طلال',
+      dob: '2014-02-14',
+      phone: '+962786000026',
+      school: 'مدرسة الفاروق',
+      expected: 'حلقة علي: لا حضور محفوظ',
+    },
+    {
+      key: 'karam',
+      nationalId: '9900000027',
+      fullName: 'كرم طلال',
+      dob: '2015-05-25',
+      phone: '+962786000027',
+      school: 'مدرسة الأقصى',
+      expected: 'أصغر طالب، أخو يزن',
+    },
+    {
+      key: 'laith',
+      nationalId: '9900000028',
+      fullName: 'ليث جمال',
+      dob: '2013-12-12',
+      phone: '+962786000028',
+      school: 'مدرسة النور',
+      expected: 'حلقة علي: لا حضور محفوظ',
+    },
+    {
+      key: 'newBoy',
+      nationalId: '9900000029',
+      fullName: 'آدم شادي',
+      dob: '2014-09-09',
+      phone: '+962786000029',
+      school: 'مدرسة النور',
+      expected: 'بلا حلقة: طلب تسجيل بانتظار القرار',
+    },
+    {
+      key: 'newGirl',
+      nationalId: '9900000030',
+      fullName: 'تالا شادي',
+      dob: '2013-04-17',
+      phone: '+962786000030',
+      school: 'مدرسة خديجة',
+      expected: 'بلا حلقة: طلب تسجيل بانتظار القرار',
+    },
+    {
+      key: 'newAlone',
+      nationalId: '9900000031',
+      fullName: 'كريم وائل',
+      dob: '2012-03-30',
+      phone: '+962785000004',
+      school: 'مدرسة النور',
+      expected: 'بلا حلقة وليس لولي أمره طالب آخر، طلبه بانتظار القرار',
+    },
+    {
+      key: 'returning',
+      nationalId: '9900000032',
+      fullName: 'ريان عصام',
+      dob: '2011-07-21',
+      phone: '+962786000032',
+      school: 'مدرسة الفاروق',
+      expected: 'كان في حلقة الفصل الماضي ويريد العودة',
+    },
+    {
+      key: 'refused',
+      nationalId: '9900000033',
+      fullName: 'سيف مازن',
+      dob: '2014-10-10',
+      phone: '+962786000033',
+      school: 'مدرسة الأقصى',
+      expected: 'بلا حلقة: رُفض طلبه',
     },
   ];
   const students: Record<string, string> = {};
   for (const row of studentRows) {
-    const data = { fullName: row.fullName, dateOfBirth: birthDate(row.dob) };
+    const data = {
+      fullName: row.fullName,
+      dateOfBirth: birthDate(row.dob),
+      studentPhone: row.phone,
+      school: row.school,
+      specialCaseNotes: row.notes ?? null,
+    };
+    const identity = {
+      nationality: row.nationality ?? 'jordan',
+      nationalId: row.nationalId ?? null,
+      passportNumber: row.passportNumber ?? null,
+    };
     const existing = await prisma.students.findFirst({
-      where: {
-        studentNat: {
-          nationality: 'jordan',
-          nationalId: row.nationalId,
-        },
-      },
+      where: { studentNat: identity },
       select: { id: true },
     });
     const student = existing
@@ -801,15 +1127,7 @@ async function main() {
           select: { id: true },
         })
       : await prisma.students.create({
-          data: {
-            ...data,
-            studentNat: {
-              create: {
-                nationality: 'jordan',
-                nationalId: row.nationalId,
-              },
-            },
-          },
+          data: { ...data, studentNat: { create: identity } },
           select: { id: true },
         });
     students[row.key] = student.id;
@@ -874,6 +1192,41 @@ async function main() {
       enrolledAt: at(-30, '10:00'),
       endedAt: null,
     },
+    // [student, halaqa, enrolled, ended] in days from today.
+    ...(
+      [
+        ['omarSamer', 'abuBakr', -30, null],
+        ['zaid', 'abuBakr', -30, null],
+        ['hamza', 'abuBakr', -30, null],
+        ['bilal', 'abuBakr', -30, null],
+        ['anas', 'abuBakr', -30, null],
+        ['tariq', 'abuBakr', -30, null],
+        ['ahmad2', 'abuBakr', -30, null],
+        ['ibrahim', 'abuBakr', -30, -18],
+        ['ibrahim', 'abuBakr', -9, null],
+        ['hana', 'omar', -30, null],
+        ['hana', 'fajr', -30, null],
+        ['rama', 'omar', -30, null],
+        ['dana', 'omar', 0, null],
+        ['salma', 'omar', -30, null],
+        ['jana', 'omar', -8, null],
+        ['longName', 'omar', -30, null],
+        ['adult', 'fajr', -30, null],
+        ['musab', 'fajr', -30, null],
+        ['muadh', 'fajr', -30, null],
+        ['siraj', 'fajr', -30, null],
+        ['yazan', 'ali', -2, null],
+        ['karam', 'ali', -2, null],
+        ['laith', 'ali', -2, null],
+        ['returning', 'old', -200, -40],
+      ] as [string, string, number, number | null][]
+    ).map(([student, halaqa, enrolled, ended], index) => ({
+      id: id('0e01', index + 9),
+      studentId: students[student],
+      halaqaId: halaqas[halaqa],
+      enrolledAt: at(enrolled, '00:01'),
+      endedAt: ended === null ? null : at(ended, '10:00'),
+    })),
   ];
   for (const row of enrollments)
     await prisma.enrollments.upsert({
@@ -897,28 +1250,207 @@ async function main() {
     create: transfer,
   });
 
+  // ---------- halaqa attendance ----------
+  // The last 4 weeks. Today and one past day (missedDay) are not saved, so
+  // they can be taken by hand. Halaqa Ali has nothing saved.
+  const { PRESENT, LATE, ABSENT, EXCUSED } = StudentHalaqaAttendance;
+  const patterns: Record<string, StudentHalaqaAttendance[]> = {
+    omarSamer: [PRESENT],
+    zaid: [LATE, PRESENT, LATE],
+    hamza: [ABSENT, PRESENT, ABSENT],
+    bilal: [EXCUSED, PRESENT],
+    anas: [ABSENT],
+    tariq: [LATE],
+  };
+  const usualPattern = [PRESENT, PRESENT, LATE, PRESENT, ABSENT, EXCUSED];
+  const studentKeys = Object.fromEntries(
+    Object.entries(students).map(([key, studentId]) => [studentId, key]),
+  );
+  const attendanceRows: Prisma.HalaqaAttendancesCreateManyInput[] = [];
+  const sessionDays: Record<string, string[]> = {};
+  const missedDay: Record<string, string> = {};
+  for (const [halaqa, recordedById, lastOffset] of [
+    ['abuBakr', staff.teacher1, -1],
+    ['omar', staff.teacher2, -1],
+    ['fajr', staff.teacher2, -1],
+    ['closed', adminId, -4],
+  ] as const) {
+    const { meetingDays } = halaqaRows.find(({ key }) => key === halaqa)!;
+    const days = Array.from({ length: 28 }, (_, i) => ammanDay(i - 28)).filter(
+      (day) => day <= ammanDay(lastOffset) && isMeetingDay(meetingDays, day),
+    );
+    // Archived halaqas have no missed day: it can't be taken any more.
+    if (halaqa !== 'closed') missedDay[halaqa] = days.splice(-2, 1)[0];
+    sessionDays[halaqa] = days;
+
+    for (const [index, day] of days.entries()) {
+      const takenAt = new Date(`${day}T20:00:00+03:00`);
+      for (const [n, enrollment] of enrollments.entries()) {
+        if (
+          enrollment.halaqaId !== halaqas[halaqa] ||
+          enrollment.enrolledAt > takenAt ||
+          (enrollment.endedAt && enrollment.endedAt < takenAt)
+        )
+          continue;
+        const own = patterns[studentKeys[enrollment.studentId]];
+        attendanceRows.push({
+          id: id('0a7d', attendanceRows.length + 1),
+          enrollmentId: enrollment.id,
+          sessionDate: new Date(day),
+          status: own
+            ? own[index % own.length]
+            : usualPattern[(index + n) % usualPattern.length],
+          attendedAt: takenAt,
+          recordedById,
+        });
+      }
+    }
+  }
+  // Only this file's rows are replaced; days saved by hand are kept.
+  await prisma.halaqaAttendances.deleteMany({
+    where: { id: { startsWith: 'de300000-0a7d-' } },
+  });
+  await prisma.halaqaAttendances.createMany({
+    data: attendanceRows,
+    skipDuplicates: true,
+  });
+
   // ---------- guardians ----------
+  // The extra phone is optional, so some guardians have none.
   const guardians = [
     {
       id: id('0911', 1),
       fullName: 'علي أحمد',
-      primaryPhone: '0791111111',
-      secondaryPhone: '0781111111',
+      primaryPhone: '+962791111111',
+      secondaryPhone: '+962781111111',
       children: ['ahmad', 'layla'],
     },
     {
       id: id('0911', 2),
       fullName: 'محمود سالم',
-      primaryPhone: '0792222222',
+      primaryPhone: '+962792222222',
       secondaryPhone: null,
       children: ['sara'],
     },
     {
       id: id('0911', 3),
       fullName: 'خالد عمر',
-      primaryPhone: '0793333333',
-      secondaryPhone: null,
+      primaryPhone: '+962793333333',
+      secondaryPhone: '+962775000003',
       children: ['yousef', 'khaled'],
+    },
+    {
+      id: id('0911', 4),
+      fullName: 'سامر عمر',
+      primaryPhone: '+962795000004',
+      secondaryPhone: '+962775000004',
+      children: ['omarSamer'],
+    },
+    {
+      id: id('0911', 5),
+      fullName: 'ماهر زيد',
+      primaryPhone: '+962795000005',
+      secondaryPhone: '+962785000005',
+      children: ['zaid', 'hamza', 'tariq'],
+    },
+    {
+      id: id('0911', 6),
+      fullName: 'رامي بلال',
+      primaryPhone: '+962795000006',
+      secondaryPhone: '+962775000006',
+      children: ['bilal', 'ahmad2'],
+    },
+    // Hana and Rama have two guardians.
+    {
+      id: id('0911', 7),
+      fullName: 'وليد حمدان',
+      primaryPhone: '+962795000007',
+      secondaryPhone: '+962775000007',
+      children: ['hana', 'rama'],
+    },
+    {
+      id: id('0911', 8),
+      fullName: 'سناء عبد الله',
+      primaryPhone: '+962795000008',
+      secondaryPhone: null,
+      children: ['hana', 'rama', 'dana'],
+    },
+    {
+      id: id('0911', 9),
+      fullName: 'حسين الشامي',
+      primaryPhone: '+963933000009',
+      secondaryPhone: '+962775000009',
+      children: ['salma', 'jana', 'longName'],
+    },
+    {
+      id: id('0911', 10),
+      fullName: 'نادر مصعب',
+      primaryPhone: '+962795000010',
+      secondaryPhone: null,
+      children: ['musab', 'muadh'],
+    },
+    {
+      id: id('0911', 11),
+      fullName: 'ولي أمر بلا طلاب',
+      primaryPhone: '+962795000011',
+      secondaryPhone: null,
+      children: [],
+    },
+    {
+      id: id('0911', 12),
+      fullName: 'طلال يزن',
+      primaryPhone: '+962795000012',
+      secondaryPhone: '+962775000012',
+      children: ['yazan', 'karam'],
+    },
+    {
+      id: id('0911', 13),
+      fullName: 'شادي آدم',
+      primaryPhone: '+962795000013',
+      secondaryPhone: '+962775000013',
+      children: ['newBoy', 'newGirl', 'returning', 'refused'],
+    },
+    {
+      id: id('0911', 14),
+      fullName: 'سعيد إبراهيم',
+      primaryPhone: '+962795000014',
+      secondaryPhone: '+962775000014',
+      children: ['maryam', 'ibrahim'],
+    },
+    {
+      id: id('0911', 15),
+      fullName: 'حسن نور',
+      primaryPhone: '+962795000015',
+      secondaryPhone: '+962775000015',
+      children: ['noor'],
+    },
+    {
+      id: id('0911', 16),
+      fullName: 'فراس أنس',
+      primaryPhone: '+962795000016',
+      secondaryPhone: null,
+      children: ['anas'],
+    },
+    {
+      id: id('0911', 17),
+      fullName: 'بهاء سراج',
+      primaryPhone: '+962795000017',
+      secondaryPhone: '+962775000017',
+      children: ['siraj'],
+    },
+    {
+      id: id('0911', 18),
+      fullName: 'جمال ليث',
+      primaryPhone: '+962795000018',
+      secondaryPhone: '+962775000018',
+      children: ['laith'],
+    },
+    {
+      id: id('0911', 19),
+      fullName: 'وائل كريم',
+      primaryPhone: '+962795000019',
+      secondaryPhone: null,
+      children: ['newAlone'],
     },
   ];
   let linkNumber = 0;
@@ -936,7 +1468,7 @@ async function main() {
       };
       await prisma.guardianStudentLinks.upsert({
         where: { id: link.id },
-        update: { ...link, removedAt: null, removedById: null },
+        update: link,
         create: link,
       });
     }
@@ -960,6 +1492,13 @@ async function main() {
     });
 
   // ---------- term registrations ----------
+  // Every request keeps the student's own school and phone.
+  const studentAnswers = Object.fromEntries(
+    studentRows.map((row) => [
+      students[row.key],
+      { schoolName: row.school, studentPhone: row.phone },
+    ]),
+  );
   const registrations = [
     {
       studentId: students.maryam,
@@ -989,14 +1528,103 @@ async function main() {
       formAnswers: registrationAnswers('none', 'no'),
     },
   ];
-  for (const row of registrations)
+  for (const row of registrations) {
+    const data = {
+      ...row,
+      formAnswers: { ...studentAnswers[row.studentId], ...row.formAnswers },
+    };
     await prisma.termRegistrations.upsert({
       where: {
         studentId_termId: { studentId: row.studentId, termId: row.termId },
       },
-      update: row,
-      create: row,
+      update: data,
+      create: data,
     });
+  }
+
+  // Sent from the public page, which doesn't save a term.
+  const openRegistrations = [
+    {
+      studentId: students.newBoy,
+      status: RegistrationStatus.PENDING,
+      formAnswers: registrationAnswers('1to5', 'yes'),
+    },
+    {
+      studentId: students.returning,
+      status: RegistrationStatus.PENDING,
+      formAnswers: registrationAnswers('6to15', 'yes'),
+    },
+    {
+      studentId: students.newGirl,
+      status: RegistrationStatus.PENDING,
+      formAnswers: registrationAnswers('none', 'no'),
+    },
+    {
+      studentId: students.newAlone,
+      status: RegistrationStatus.PENDING,
+      formAnswers: registrationAnswers('1to5', 'no'),
+    },
+    {
+      studentId: students.refused,
+      status: RegistrationStatus.REJECTED,
+      decidedAt: at(-4, '09:00'),
+      rejectionReason: 'العمر أقل من المطلوب.',
+      formAnswers: registrationAnswers('none', 'no'),
+    },
+    // Approved means placed: Jana is in halaqa Omar.
+    {
+      studentId: students.jana,
+      status: RegistrationStatus.APPROVED,
+      decidedAt: at(-8, '00:01'),
+      formAnswers: registrationAnswers('1to5', 'no'),
+    },
+  ];
+  for (const [index, row] of openRegistrations.entries()) {
+    const data = {
+      ...row,
+      formAnswers: { ...studentAnswers[row.studentId], ...row.formAnswers },
+      submittedAt: at(-15 + index, '10:00'),
+      decidedById: row.decidedAt ? adminId : null,
+      decidedAt: row.decidedAt ?? null,
+      rejectionReason: row.rejectionReason ?? null,
+    };
+    await prisma.termRegistrations.upsert({
+      where: { id: id('07e9', index + 1) },
+      update: data,
+      create: { id: id('07e9', index + 1), ...data },
+    });
+  }
+
+  // Everyone else in a halaqa sent the form a day before joining. The adult
+  // didn't: the lookup finds no answers for him.
+  const sentForm = new Set([
+    students.adult,
+    ...registrations.map((row) => row.studentId),
+    ...openRegistrations.map((row) => row.studentId),
+  ]);
+  const memorizedOptions = ['1to5', 'none', '6to15', 'over15'];
+  for (const [index, { studentId, enrolledAt }] of enrollments.entries()) {
+    if (sentForm.has(studentId)) continue;
+    sentForm.add(studentId);
+    const memorized = memorizedOptions[index % memorizedOptions.length];
+    const data = {
+      studentId,
+      status: RegistrationStatus.APPROVED,
+      submittedAt: new Date(enrolledAt.getTime() - 24 * 60 * 60 * 1000),
+      decidedById: adminId,
+      decidedAt: enrolledAt,
+      rejectionReason: null,
+      formAnswers: {
+        ...studentAnswers[studentId],
+        ...registrationAnswers(memorized, memorized === 'none' ? 'no' : 'yes'),
+      },
+    };
+    await prisma.termRegistrations.upsert({
+      where: { id: id('07ea', index + 1) },
+      update: data,
+      create: { id: id('07ea', index + 1), ...data },
+    });
+  }
 
   // ---------- forms ----------
   const formRows = [
@@ -1213,7 +1841,7 @@ async function main() {
     id: id('0957', 1),
     fullName: 'عمر الضيف',
     guardianName: 'سالم عمر',
-    guardianPhone: '0794444444',
+    guardianPhone: '+962794444444',
   };
   await prisma.guests.upsert({
     where: { id: guest.id },
@@ -1294,6 +1922,179 @@ async function main() {
     });
   }
 
+  // ---------- helpers ----------
+  // They sign in with the username and the demo staff password.
+  const delegateRows: {
+    n: number;
+    username: string | null;
+    name: string | null;
+    phone: string | null;
+    createdBy: string;
+    targets: [DelegateActionKey, string][];
+    note: string;
+  }[] = [
+    {
+      n: 1,
+      username: 'helper-de300001',
+      name: 'سامر المساعد',
+      phone: '+962796000001',
+      createdBy: 'teacher1',
+      targets: [
+        ['HALAQA_ATTENDANCE', halaqas.abuBakr],
+        ['ACTIVITY_ATTENDANCE', activities.today],
+      ],
+      note: 'نشط: حلقة ونشاط',
+    },
+    {
+      n: 2,
+      username: 'helper-de300002',
+      name: null,
+      phone: null,
+      createdBy: 'teacher1',
+      targets: [['HALAQA_ATTENDANCE', halaqas.ali]],
+      note: 'لم يسجّل الدخول بعد: يُطلب منه الاسم والهاتف',
+    },
+    {
+      n: 3,
+      username: null,
+      name: 'خالد المساعد السابق',
+      phone: '+962796000003',
+      createdBy: 'teacher1',
+      targets: [],
+      note: 'انتهى وصوله، وله طلب ما زال بانتظار القرار',
+    },
+    {
+      n: 4,
+      username: 'helper-de300004',
+      name: 'منى المساعدة',
+      phone: '+962796000004',
+      createdBy: 'teacher2',
+      targets: [['HALAQA_ATTENDANCE', halaqas.omar]],
+      note: 'مساعدة المعلم الثاني: لا يراها المعلم الأول',
+    },
+  ];
+  for (const row of delegateRows) {
+    const delegateId = id('0de1', row.n);
+    const data = {
+      username: row.username,
+      passwordHash: row.username ? staffHash : null,
+      name: row.name,
+      phone: row.phone,
+      accessExpiresAt: row.username
+        ? new Date(Date.now() + DAY)
+        : at(-1, '20:00'),
+      createdById: staff[row.createdBy],
+    };
+    await prisma.delegates.upsert({
+      where: { id: delegateId },
+      update: data,
+      create: { id: delegateId, ...data },
+    });
+    await prisma.delegatePermissions.deleteMany({ where: { delegateId } });
+    await prisma.delegatePermissions.createMany({
+      data: row.targets.flatMap(([key, targetId]) => {
+        const action = delegateActions[key];
+        return [action.permission, ...action.pagePermissions].map((needed) => ({
+          delegateId,
+          permissionId: permissionId(
+            needed.permission_resource,
+            needed.permission_action,
+          ),
+          scope: ScopeType.ASSIGNED_CLASS,
+          [action.target]: targetId,
+        }));
+      }),
+    });
+  }
+
+  // What the helper sends for a whole halaqa on one day.
+  const halaqaRequest = (halaqa: string, day: string) => ({
+    key: 'HALAQA_ATTENDANCE' as const,
+    targetId: halaqas[halaqa],
+    body: {
+      date: day,
+      students: enrollments
+        .filter(
+          (row) =>
+            row.halaqaId === halaqas[halaqa] &&
+            row.endedAt === null &&
+            today(row.enrolledAt) <= day,
+        )
+        .map((row, index) => ({
+          enrollmentId: row.id,
+          status: usualPattern[index % usualPattern.length],
+        })),
+    },
+  });
+  const todayRoster = participants.flatMap(({ activity }, index) =>
+    activity === 'today' ? [id('0a77', index + 1)] : [],
+  );
+  const delegateRequests = [
+    {
+      delegate: 1,
+      ...halaqaRequest('abuBakr', missedDay.abuBakr),
+      status: DelegateRequestStatus.PENDING,
+      createdAt: at(-1, '21:00'),
+      note: 'يُقبل ويُحفظ',
+    },
+    {
+      delegate: 1,
+      key: 'ACTIVITY_ATTENDANCE' as const,
+      targetId: activities.today,
+      body: { roster: todayRoster, present: todayRoster.slice(0, 1) },
+      status: DelegateRequestStatus.PENDING,
+      createdAt: new Date(),
+      note: 'يُقبل ويُحفظ (نشاط اليوم)',
+    },
+    {
+      delegate: 3,
+      ...halaqaRequest('abuBakr', sessionDays.abuBakr.at(-1)!),
+      status: DelegateRequestStatus.PENDING,
+      createdAt: at(-1, '19:00'),
+      note: 'قبوله يُرفض: حضور ذلك اليوم محفوظ',
+    },
+    {
+      delegate: 3,
+      ...halaqaRequest('abuBakr', sessionDays.abuBakr[0]),
+      status: DelegateRequestStatus.ACCEPTED,
+      createdAt: at(-2, '18:00'),
+      note: 'مقبول (سجل)',
+    },
+    {
+      delegate: 3,
+      ...halaqaRequest('abuBakr', sessionDays.abuBakr[1]),
+      status: DelegateRequestStatus.REJECTED,
+      createdAt: at(-2, '19:00'),
+      note: 'مرفوض (سجل)',
+    },
+    {
+      delegate: 4,
+      ...halaqaRequest('omar', missedDay.omar),
+      status: DelegateRequestStatus.PENDING,
+      createdAt: at(-1, '21:00'),
+      note: 'يراه المعلم الثاني فقط',
+    },
+  ];
+  for (const [index, row] of delegateRequests.entries()) {
+    const action = delegateActions[row.key];
+    const data = {
+      delegateId: id('0de1', row.delegate),
+      arabicActionName: action.arabicName,
+      method: action.method,
+      path: action.path.replace(':id', row.targetId),
+      body: row.body,
+      status: row.status,
+      createdAt: row.createdAt,
+      decidedAt:
+        row.status === DelegateRequestStatus.PENDING ? null : at(-1, '09:00'),
+    };
+    await prisma.delegateRequests.upsert({
+      where: { id: id('0de9', index + 1) },
+      update: data,
+      create: { id: id('0de9', index + 1), ...data },
+    });
+  }
+
   // ---------- summary ----------
   const origin = `http://localhost:${process.env.PORT ?? 3000}`;
   console.log(
@@ -1306,11 +2107,11 @@ async function main() {
       role: `${row.jobTitle ?? '-'} / ${row.status}${row.isDeleted ? ' / deleted' : ''}${row.canLogin ? '' : ' / no login'}`,
     })),
   ]);
-  console.log('Students (apply with national ID + date of birth)');
+  console.log('Students (apply with national ID or passport + date of birth)');
   console.table(
     studentRows.map((row) => ({
       name: row.fullName,
-      nationalId: row.nationalId,
+      identity: row.nationalId ?? `${row.passportNumber} (${row.nationality})`,
       dateOfBirth: row.dob,
       expected: row.expected,
     })),
@@ -1328,7 +2129,7 @@ async function main() {
     ...formRows.map((row) => ({ name: row.name, state: row.note })),
     {
       name: BUILT_IN_FORMS.STUDENT_REGISTRATION.name,
-      state: `built-in, 6 extra fields: ${origin}/register (closed until opened from the forms page)`,
+      state: `built-in, 6 extra fields: ${origin}/students/registration (closed until opened from the forms page)`,
     },
   ]);
   console.log('Activity assignments');
@@ -1337,6 +2138,24 @@ async function main() {
       staff: row.staff,
       activity: row.activity,
       state: row.endedAt ? 'ended (history)' : 'active',
+    })),
+  );
+  console.log('Halaqa days left unsaved on purpose (can be taken by hand)');
+  console.table(missedDay);
+  console.log('Helpers (sign in with the demo staff password)');
+  console.table(
+    delegateRows.map((row) => ({
+      username: row.username ?? '-',
+      createdBy: row.createdBy,
+      state: row.note,
+    })),
+  );
+  console.log('Helper requests');
+  console.table(
+    delegateRequests.map((row) => ({
+      action: delegateActions[row.key].arabicName,
+      status: row.status,
+      expected: row.note,
     })),
   );
 }

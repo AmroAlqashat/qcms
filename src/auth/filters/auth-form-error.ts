@@ -9,7 +9,7 @@ export function renderAuthError(
   view: string,
   fields: string[],
   resend = false,
-  extra: { jobTitleLabel?: string } = {},
+  extra: { jobTitleLabel?: string; passwordOnly?: boolean } = {},
 ): void {
   const request = host.switchToHttp().getRequest<Request>();
   const response = host.switchToHttp().getResponse<Response>();

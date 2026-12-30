@@ -24,6 +24,26 @@
     {{> ui/icon name="calendar"}}الأنشطة
   </a>
   {{/if}}
+  {{#if navigationPermissions.canViewStudents}}
+  {{#unless (or navigationPermissions.canViewTerms navigationPermissions.canViewMyHalaqas navigationPermissions.canViewActivities)}}
+  <p class="px-3 pb-1 pt-5 text-xs text-[#81aaa4]">التعليم</p>
+  {{/unless}}
+  <a href="/students" {{#if (eq activeNav "students")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "students")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="user"}}الطلاب
+  </a>
+  {{/if}}
+  {{#if navigationPermissions.canViewRegistrations}}
+  <a href="/registrations" {{#if (eq activeNav "registrations")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "registrations")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="document"}}طلبات التسجيل
+  </a>
+  {{else if navigationPermissions.canPlaceStudents}}
+  <a href="/registrations/pending" {{#if (eq activeNav "registrations")}}aria-current="page"{{/if}}
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "registrations")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">
+    {{> ui/icon name="document"}}طلبات التسجيل
+  </a>
+  {{/if}}
   {{#if navigationPermissions.canViewDelegates}}
   <a href="/delegates" {{#if (eq activeNav "delegates")}}aria-current="page"{{/if}}
     class="flex min-h-11 items-center gap-3 rounded-xl px-3 {{#if (eq activeNav "delegates")}}bg-[#2b827a] font-bold text-white{{else}}text-[#b5cdca] hover:bg-white/10{{/if}}">

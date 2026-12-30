@@ -53,7 +53,10 @@ export class SessionAuthGuard implements CanActivate {
       if (
         !staff ||
         staff.isDeleted ||
-        staff.status !== StaffStatus.PENDING ||
+        staff.status !==
+          (onboarding.passwordOnly
+            ? StaffStatus.ACTIVE
+            : StaffStatus.PENDING) ||
         !staff.mustChangePassword ||
         onboarding.sessionVersion !== staff.sessionVersion
       ) {
@@ -75,7 +78,7 @@ export class SessionAuthGuard implements CanActivate {
       });
       if (!delegate) {
         await destroySession(request);
-        return this.deny(request, response);
+        return this.deny(request, response, '/auth/access-ended');
       }
       return true;
     }
@@ -85,7 +88,7 @@ export class SessionAuthGuard implements CanActivate {
       const delegate = await this.loadDelegate(delegateId);
       if (!delegate || delegate.accessExpiresAt <= new Date()) {
         await destroySession(request);
-        return this.deny(request, response);
+        return this.deny(request, response, '/auth/access-ended');
       }
 
       if (!delegate.name || !delegate.phone) {
@@ -174,6 +177,8 @@ export class SessionAuthGuard implements CanActivate {
   ): false {
     response.setHeader('Cache-Control', 'no-store');
     if (request.get('HX-Request') === 'true') {
+      // Only an open page sends htmx requests, so its login has ended.
+      if (location === '/auth/signIn') location += '?sessionEnded=1';
       response.setHeader('HX-Redirect', location);
       response.status(401).end();
       return false;

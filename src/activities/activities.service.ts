@@ -8,6 +8,7 @@ import { isActivityDay } from './helpers/activity-view';
 import { formatFormAnswers } from './helpers/format-form-answers';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import {
+  ConflictException,
   ForbiddenException,
   UnprocessableEntityException,
   Injectable,
@@ -16,8 +17,15 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { AuditService } from '../audit/audit.service';
-import { ActivityLevel, Prisma, ScopeType } from '../prisma/generated/client';
+import {
+  ActivityLevel,
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  ScopeType,
+} from '../prisma/generated/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
+import { TransactionIsolationLevel } from '../prisma/generated/internal/prismaNamespace';
 
 @Injectable()
 export class ActivitiesService {
@@ -25,6 +33,80 @@ export class ActivitiesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
   ) {}
+
+  async registerHalaqa(
+    activitId: string,
+    halaqaId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          if (scope === ScopeType.ASSIGNED_CLASS) {
+            const halaqaAuth = await tx.staffClassAssignments.findFirst({
+              where: { staffId: actorId, halaqaId: halaqaId, endedAt: null },
+              select: { id: true },
+            });
+            const activityAuth = await tx.staffActivityAssignments.findFirst({
+              where: { staffId: actorId, activityId: activitId, endedAt: null },
+              select: { id: true },
+            });
+
+            if (!halaqaAuth || !activityAuth)
+              throw new ForbiddenException('you may not perform this action');
+          }
+
+          const activty = await tx.activities.findUnique({
+            where: { id: activitId, archivedAt: null },
+            select: { id: true },
+          });
+          const halaqa = await tx.halaqas.findUnique({
+            where: { id: halaqaId, archivedAt: null },
+            select: { id: true },
+          });
+
+          if (!activty) throw new NotFoundException('activty not found');
+          if (!halaqa) throw new NotFoundException('halaqa not found');
+
+          const halaqaStudents = await tx.enrollments.findMany({
+            where: { halaqaId: halaqaId, endedAt: null },
+            select: { studentId: true },
+          });
+
+          for (const student of halaqaStudents) {
+            const activityParticipationExists =
+              await tx.activityParticipants.findFirst({
+                where: { activityId: activitId, studentId: student.studentId },
+                select: { id: true },
+              });
+            if (activityParticipationExists) continue;
+            await tx.activityParticipants.create({
+              data: {
+                activityId: activitId,
+                studentId: student.studentId,
+                formAnswers: {},
+              },
+            });
+          }
+
+          await tx.auditEvents.create({
+            data: {
+              actionType: AuditAction.BULK_HALAQA_ACTIVITY_REGISTERATION,
+              isSuccess: true,
+              targetId: activitId,
+              targetType: AuditTarget.ACTIVITY,
+              actorId: actorId,
+            },
+          });
+          return true;
+        },
+        { isolationLevel: TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      rethrowWriteConflict(error);
+    }
+  }
 
   async getActivities(actorId: string, scope: ScopeType) {
     return await this.prisma.activities.findMany({
@@ -125,6 +207,18 @@ export class ActivitiesService {
               errors: { formId: 'النموذج المحدد غير موجود' },
             });
 
+          // The edit page doesn't show archived halaqas, so keep their links.
+          const archivedLinks =
+            id && level !== ActivityLevel.CENTER_WIDE
+              ? await tx.halaqaActivities.findMany({
+                  where: {
+                    activityId: id,
+                    halaqa: { archivedAt: { not: null } },
+                  },
+                  select: { halaqaId: true },
+                })
+              : [];
+
           const data = {
             formId: form.id,
             isFormEnabled: createActivityDto.isFormEnabled === 'true',
@@ -137,7 +231,15 @@ export class ActivitiesService {
             location,
             date: new Date(date + 'T' + createActivityDto.time + ':00+03:00'),
             halaqaActivities: {
-              ...(id ? { deleteMany: {} } : {}),
+              ...(id
+                ? {
+                    deleteMany: {
+                      halaqaId: {
+                        notIn: archivedLinks.map(({ halaqaId }) => halaqaId),
+                      },
+                    },
+                  }
+                : {}),
               create: halaqaIds.map((halaqaId) => ({
                 halaqa: { connect: { id: halaqaId } },
               })),
@@ -299,6 +401,63 @@ export class ActivitiesService {
     if (!activity) throw new NotFoundException('النشاط غير موجود');
     return activity;
   }
+  async getRemovableParticipant(
+    activityId: string,
+    participantId: string,
+    actorId: string,
+    scope: ScopeType,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    const participant = await tx.activityParticipants.findFirst({
+      where: {
+        id: participantId,
+        activityId,
+        activity: { ...this.active, ...this.visibility(actorId, scope) },
+      },
+      select: {
+        attendanceStatus: true,
+        student: { select: { fullName: true } },
+        guest: { select: { fullName: true } },
+      },
+    });
+    if (!participant) throw new NotFoundException('المشارك غير موجود');
+    if (participant.attendanceStatus)
+      throw new ConflictException('لا يمكن إزالة مشارك بعد تسجيل الحضور');
+    return participant;
+  }
+
+  async removeParticipant(
+    activityId: string,
+    participantId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.getRemovableParticipant(
+            activityId,
+            participantId,
+            actorId,
+            scope,
+            tx,
+          );
+          await tx.activityParticipants.delete({
+            where: { id: participantId },
+          });
+          await this.audit.record(tx, {
+            actorId,
+            targetId: activityId,
+            targetType: 'ACTIVITY',
+            actionType: 'ACTIVITY_PARTICIPANT_REMOVED',
+            isSuccess: true,
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
+  }
+
   async isAssigned(staffId: string, activityId: string) {
     return !!(await this.prisma.activities.findFirst({
       where: {

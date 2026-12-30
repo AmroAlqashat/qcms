@@ -30,7 +30,7 @@ export class ApplicationsController {
     return {
       activity: {
         ...activity,
-        dateLabel: new Intl.DateTimeFormat('ar-JO', {
+        dateLabel: new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
           dateStyle: 'full',
           timeStyle: 'short',
           timeZone: 'Asia/Amman',

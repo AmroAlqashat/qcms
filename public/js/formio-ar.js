@@ -46,6 +46,7 @@
     closeBtnDescription: 'زر الإغلاق. اضغط للعودة إلى النموذج.',
     // Hidden text read by screen readers on number-only settings.
     numericOnly: 'أرقام فقط',
+    'numeric only': 'أرقام فقط',
     // Column size names (Bootstrap breakpoints) in the Columns settings.
     xs: 'صغير جدًا',
     sm: 'صغير',
@@ -212,6 +213,19 @@
     words: 'كلمات',
     characters: 'أحرف',
   };
+
+  // Form.io doesn't translate the remove button of a dropdown.
+  const select = window.Formio?.Components?.components?.select;
+  if (select) {
+    const choicesOptions = select.prototype.choicesOptions;
+    select.prototype.choicesOptions = function () {
+      return {
+        ...choicesOptions.call(this),
+        removeItemIconText: () => 'إزالة',
+        removeItemLabelText: (value) => `إزالة: ${value}`,
+      };
+    };
+  }
 
   // A fresh object each time: Form.io writes into the options it receives.
   window.qcmsFormioI18n = () => ({ language: 'ar', i18n: { ar: { ...ar } } });

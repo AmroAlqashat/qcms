@@ -1,0 +1,29 @@
+<section class="mx-auto max-w-3xl space-y-5">
+  <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] focus-visible:outline-2" href="/students/{{student.id}}">{{> ui/icon name="arrow" class="h-4 w-4"}}ملف الطالب</a>
+  <div class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+    <h1 class="mb-6 break-words text-2xl font-extrabold">تعديل بيانات {{student.fullName}}</h1>
+    <form action="/students/edit-student-profile/{{student.id}}" method="post" hx-post="/students/edit-student-profile/{{student.id}}" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" data-student-form class="space-y-5">
+      {{> ui/csrf}}
+      <div data-form-message></div>
+      {{> ui/field id="student-name" name="Students[fullName]" label="اسم الطالب" value=student.fullName required=true maxlength="100"}}
+      <div class="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label for="student-nationality" class="mb-2 block text-sm font-semibold">الجنسية</label>
+          <select id="student-nationality" name="studentNatId[nationality]" required data-nationality class="block min-h-11 w-full rounded-lg border border-[#a8dfdc] bg-[#f0faf9] px-3 py-2.5 text-sm text-[#12383b]">
+            {{#each countries}}<option value="{{value}}" {{#if (eq value ../student.studentNat.nationality)}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </div>
+        <div data-national-id>{{> ui/field id="student-national-id" name="studentNatId[nationalId]" label="الرقم الوطني" value=student.studentNat.nationalId maxlength="20" inputmode="numeric" dir="ltr"}}</div>
+        <div data-passport>{{> ui/field id="student-passport" name="studentNatId[passportNumber]" label="رقم جواز السفر" value=student.studentNat.passportNumber maxlength="20" dir="ltr"}}</div>
+        {{> ui/field id="student-birth-date" name="Students[dateOfBirth]" label="تاريخ الميلاد" type="date" value=student.dateOfBirth max=today required=true}}
+        {{> ui/phone-field id="student-phone" name="Students[studentPhone]" label="هاتف الطالب" value=student.studentPhone optional=true}}
+        {{> ui/field id="student-school" name="Students[school]" label="المدرسة" value=student.school optional=true maxlength="150"}}
+      </div>
+      <div class="flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+        {{> ui/submit label="حفظ التغييرات"}}
+        <a href="/students/{{student.id}}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-5 text-sm font-bold text-slate-600 hover:bg-slate-50">إلغاء</a>
+      </div>
+    </form>
+  </div>
+</section>
+{{#section "scripts"}}<script src="/js/student-form.js" defer></script>{{/section}}

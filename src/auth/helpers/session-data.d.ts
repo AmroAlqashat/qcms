@@ -15,6 +15,7 @@ declare module 'express-session' {
       sessionVersion: number;
       step: OnboardingStep;
       startedAt: number;
+      passwordOnly?: boolean;
     };
   }
 }

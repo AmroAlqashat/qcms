@@ -25,6 +25,7 @@ type PermissionResourceDefinition = {
   actions?: readonly CrudActionKey[];
 };
 
+// List an action only when the app checks it.
 const permissionResources: readonly PermissionResourceDefinition[] = [
   {
     resource: 'دعوات الموظفين',
@@ -39,14 +40,10 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     scopeOverrides: { read: 'CO', update: 'CO' },
   },
   {
-    resource: 'الصلاحيات',
-    category: 'الموظفون والصلاحيات',
-    scopes: 'C',
-  },
-  {
     resource: 'المنح المباشرة',
     category: 'الموظفون والصلاحيات',
     scopes: 'C',
+    actions: ['read', 'update'],
   },
   {
     resource: 'قوالب الصلاحيات',
@@ -54,29 +51,16 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     scopes: 'C',
   },
   {
-    resource: 'صلاحيات الأدوار',
-    category: 'الموظفون والصلاحيات',
-    scopes: 'C',
-  },
-  {
-    resource: 'إسنادات الأدوار للموظفين',
-    category: 'الموظفون والصلاحيات',
-    scopes: 'C',
-  },
-  {
     resource: 'تعيينات الفصول للموظفين',
     category: 'الموظفون والصلاحيات',
     scopes: 'C',
+    actions: ['update'],
   },
   {
     resource: 'تعيينات الأنشطة للموظفين',
     category: 'الموظفون والصلاحيات',
     scopes: 'C',
-  },
-  {
-    resource: 'سجل التدقيق',
-    category: 'السجل والأرشيف',
-    scopes: 'C',
+    actions: ['update'],
   },
   {
     resource: 'الأرشيف',
@@ -88,17 +72,20 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     resource: 'الفصول الدراسية',
     category: 'الحلقات والأنشطة',
     scopes: 'C',
+    actions: ['create', 'read', 'update'],
   },
   {
     resource: 'الحلقات',
     category: 'الحلقات والأنشطة',
     scopes: 'CH',
+    actions: ['create', 'read', 'update'],
   },
   {
     resource: 'الأنشطة',
     scopeOverrides: { read: 'CH' },
     category: 'الحلقات والأنشطة',
     scopes: 'C',
+    actions: ['create', 'read', 'update'],
   },
   {
     resource: 'النماذج',
@@ -107,11 +94,6 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
   },
   {
     resource: 'تسجيلات الطلاب',
-    category: 'الطلاب',
-    scopes: 'CH',
-  },
-  {
-    resource: 'نقل الطلاب بين الحلقات',
     category: 'الطلاب',
     scopes: 'CH',
   },
@@ -142,56 +124,37 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     resource: 'الطلاب',
     category: 'الطلاب',
     scopes: 'CH',
+    actions: ['read', 'update'],
   },
   {
     resource: 'أولياء الأمور',
     category: 'الطلاب',
     scopes: 'CH',
+    actions: ['read', 'update'],
   },
   {
     resource: 'روابط الطلاب بأولياء الأمور',
     category: 'الطلاب',
     scopes: 'CH',
+    actions: ['create', 'delete'],
   },
   {
     resource: 'تسجيلات الفصول',
     category: 'الطلاب',
     scopes: 'C',
+    actions: ['read', 'update'],
   },
   {
     resource: 'الحالات الخاصة',
     category: 'الطلاب',
     scopes: 'C',
+    actions: ['read', 'update'],
   },
   {
     resource: 'الإعدادات',
     category: 'الإعدادات',
     scopes: 'C',
-  },
-  {
-    resource: 'رموز التحقق',
-    category: 'الأمان',
-    scopes: 'C',
-  },
-  {
-    resource: 'الجلسات',
-    category: 'الأمان',
-    scopes: 'C',
-  },
-  {
-    resource: 'تهيئة النظام',
-    category: 'الإعدادات',
-    scopes: 'C',
-  },
-  {
-    resource: 'إجراءات الصلاحيات',
-    category: 'الموظفون والصلاحيات',
-    scopes: 'C',
-  },
-  {
-    resource: 'موارد الصلاحيات',
-    category: 'الموظفون والصلاحيات',
-    scopes: 'C',
+    actions: ['read', 'update'],
   },
 ];
 
@@ -229,6 +192,7 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
     select: { id: true },
   });
 
+  const permissionIds: string[] = [];
   for (const item of permissionCatalog) {
     if (!resources.has(item.resource)) {
       const engName = resourceKeys[item.resource];
@@ -262,6 +226,8 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
       create: { resource, action, category: item.category, allowedScopes },
     });
 
+    permissionIds.push(permission.id);
+
     // Superadmin roles always hold every permission, including ones added
     // after setup (initialize-superadmin only grants what existed then).
     // Same scope rule as setup: center-wide when allowed. Normal roles get
@@ -282,6 +248,15 @@ export async function seedPermissions(tx: Prisma.TransactionClient) {
       });
     }
   }
+
+  // Permissions that left the catalog do nothing, so remove them everywhere.
+  const removed = { permissionId: { notIn: permissionIds } };
+  await tx.rolePermissions.deleteMany({ where: removed });
+  await tx.directPermissionGrants.deleteMany({ where: removed });
+  await tx.permissions.deleteMany({ where: { id: { notIn: permissionIds } } });
+  await tx.permission_resources.deleteMany({
+    where: { permissions: { none: {} } },
+  });
 
   return permissionCatalog.length;
 }

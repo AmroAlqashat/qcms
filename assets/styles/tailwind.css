@@ -38,3 +38,8 @@
     @apply opacity-100;
   }
 }
+
+/* Form.io forms: a phone number reads from the left, starting with its +. */
+.formio-scope input[name$='Phone]'] {
+  direction: ltr;
+}

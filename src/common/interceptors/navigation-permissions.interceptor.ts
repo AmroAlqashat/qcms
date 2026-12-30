@@ -44,6 +44,15 @@ export class NavigationPermissionsInterceptor implements NestInterceptor {
       canViewForms: permissionKeys.has('forms:read:CENTER_WIDE'),
       canViewTerms: permissionKeys.has('terms:read:CENTER_WIDE'),
       canViewMyHalaqas: permissionKeys.has('halaqas:read:ASSIGNED_CLASS'),
+      canViewStudents:
+        permissionKeys.has('students:read:CENTER_WIDE') ||
+        permissionKeys.has('students:read:ASSIGNED_CLASS'),
+      canViewRegistrations: permissionKeys.has(
+        'term_registrations:read:CENTER_WIDE',
+      ),
+      canPlaceStudents:
+        permissionKeys.has('enrollments:create:CENTER_WIDE') ||
+        permissionKeys.has('enrollments:create:ASSIGNED_CLASS'),
       canViewActivities:
         permissionKeys.has('activities:read:CENTER_WIDE') ||
         permissionKeys.has('activities:read:ASSIGNED_CLASS'),

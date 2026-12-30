@@ -1,0 +1,8 @@
+{{#> ui/dialog id="remove-participant" icon="trash" heading="إزالة المشارك من النشاط" description=name danger=true}}
+  <form action="/activities/{{activityId}}/participants/{{participantId}}/delete" method="post" hx-post="/activities/{{activityId}}/participants/{{participantId}}/delete" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="space-y-4">
+    {{> ui/csrf}}
+    <div data-form-message></div>
+    <p class="text-sm leading-7 text-slate-600">سيُحذف تسجيل <strong>{{name}}</strong> وإجاباته في هذا النشاط نهائيًا. تبقى بياناته الأخرى محفوظة.</p>
+    <div class="flex flex-wrap gap-3">{{> ui/submit label="إزالة" danger=true}} {{> ui/cancel}}</div>
+  </form>
+{{/ui/dialog}}

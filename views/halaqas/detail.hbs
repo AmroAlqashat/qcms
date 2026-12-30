@@ -25,6 +25,11 @@
           {{> ui/icon name="check" class="h-4 w-4"}}الحضور
         </a>
       {{/if}}
+      {{#if canPlaceStudent}}
+        <a href="/registrations/place-in-halaqa/{{halaqa.id}}" hx-get="/registrations/place-in-halaqa/{{halaqa.id}}" hx-target="#modal-root" aria-haspopup="dialog" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] px-4 py-2 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
+          {{> ui/icon name="plus" class="h-4 w-4"}}وضع طالب في الحلقة
+        </a>
+      {{/if}}
       {{#if canEdit}}
         <a href="/halaqas/{{halaqa.id}}/edit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#a8dfdc] px-4 py-2 text-sm font-bold text-[#216c65] hover:bg-[#f0faf9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#287a73]">
           {{> ui/icon name="edit" class="h-4 w-4"}}تعديل الحلقة
@@ -52,6 +57,24 @@
       </div>
     </dl>
   </header>
+  {{#if canViewStudents}}
+  <section aria-labelledby="halaqa-students-title" class="rounded-2xl border border-slate-200 bg-white p-6">
+    <h2 id="halaqa-students-title" class="text-lg font-extrabold">الطلاب</h2>
+    <ul class="mt-4 grid gap-3 sm:grid-cols-2">
+      {{#each students}}
+        <li class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-sm">
+          <div class="min-w-0">
+            <p class="break-words font-bold">{{fullName}}</p>
+            <p class="mt-1 text-xs text-slate-600">في الحلقة منذ {{enrolledLabel}}</p>
+          </div>
+          {{#if ../canOpenStudent}}<a href="/students/{{id}}" aria-label="فتح صفحة {{fullName}}" class="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">عرض</a>{{/if}}
+        </li>
+      {{else}}
+        <li class="text-sm text-slate-600">لا يوجد طلاب في الحلقة.</li>
+      {{/each}}
+    </ul>
+  </section>
+  {{/if}}
   <section aria-labelledby="halaqa-meetings-title" class="rounded-2xl border border-slate-200 bg-white p-6">
     <h2 id="halaqa-meetings-title" class="text-lg font-extrabold">مواعيد اللقاء الأسبوعية</h2>
     <dl class="mt-4 divide-y divide-slate-100">

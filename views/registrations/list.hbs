@@ -1,0 +1,76 @@
+<section class="mx-auto max-w-6xl space-y-5">
+  <header>
+    <h1 class="text-3xl font-extrabold">طلبات التسجيل</h1>
+    <p class="mt-2 text-sm text-slate-600">يُقبل الطالب عند وضعه في حلقة، ويبقى طلبه بانتظار القرار حتى ذلك الحين.</p>
+  </header>
+  <div class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+    <nav aria-label="حالة الطلبات" class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm">
+      {{#each tabs}}
+        <a href="/registrations?status={{status}}" {{#if isCurrent}}aria-current="page"{{/if}}
+          class="inline-flex min-h-10 items-center rounded-lg px-4 {{#if isCurrent}}bg-white font-bold shadow-sm{{else}}text-slate-600 hover:bg-white/60{{/if}}">{{label}} ({{count}})</a>
+      {{/each}}
+    </nav>
+    <form action="/registrations" method="get" class="flex w-full gap-2 sm:w-auto">
+      <input type="hidden" name="status" value="{{status}}">
+      <input type="search" name="searchField" value="{{searchField}}" maxlength="100" aria-label="ابحث بالاسم أو رقم الهوية" placeholder="ابحث بالاسم أو رقم الهوية"
+        class="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm sm:w-64">
+      {{> ui/submit label="بحث"}}
+    </form>
+  </div>
+  {{#if registrations.length}}
+    <div class="grid gap-3 sm:hidden">
+      {{#each registrations}}
+        <article class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0"><h2 class="break-words font-bold">{{fullName}}</h2><p class="mt-1 text-sm text-slate-600"><bdi>{{identity}}</bdi></p></div>
+            <span class="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold {{#if isReturning}}bg-slate-100 text-slate-600{{else}}bg-[#f0faf9] text-[#287a73]{{/if}}">{{#if isReturning}}مسجّل سابقًا{{else}}جديد{{/if}}</span>
+          </div>
+          <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-sm">
+            <div><dt class="text-xs text-slate-600">تاريخ الطلب</dt><dd class="mt-1">{{submittedLabel}}</dd></div>
+            <div><dt class="text-xs text-slate-600">ملاحظات</dt><dd class="mt-1 {{#if hasNotes}}font-bold text-[#92600c]{{/if}}">{{#if hasNotes}}نعم{{else}}لا{{/if}}</dd></div>
+          </dl>
+          <div class="mt-4 flex gap-2">
+            <a href="/registrations/{{id}}" aria-label="مراجعة طلب {{fullName}}" class="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">مراجعة</a>
+            {{#if ../canPlace}}<a href="/registrations/place/{{id}}" hx-get="/registrations/place/{{id}}" hx-target="#modal-root" aria-haspopup="dialog" aria-label="وضع {{fullName}} في حلقة" class="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">وضع في حلقة</a>{{/if}}
+          </div>
+        </article>
+      {{/each}}
+    </div>
+    <div class="relative hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white sm:block">
+      <table class="w-full min-w-[720px] text-sm">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th scope="col" class="px-5 py-4 text-start font-normal">الطالب</th>
+            <th scope="col" class="px-3 py-4 text-start font-normal">رقم الهوية</th>
+            <th scope="col" class="px-3 py-4 text-start font-normal">النوع</th>
+            <th scope="col" class="px-3 py-4 text-start font-normal">ملاحظات</th>
+            <th scope="col" class="px-3 py-4 text-start font-normal">تاريخ الطلب</th>
+            <th scope="col" class="px-5 py-4"><span class="sr-only">إجراءات</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {{#each registrations}}
+            <tr>
+              <th scope="row" class="px-5 py-4 text-start font-bold">{{fullName}}</th>
+              <td class="px-3 py-4"><bdi>{{identity}}</bdi></td>
+              <td class="px-3 py-4"><span class="rounded-full px-3 py-1 text-xs font-bold {{#if isReturning}}bg-slate-100 text-slate-600{{else}}bg-[#f0faf9] text-[#287a73]{{/if}}">{{#if isReturning}}مسجّل سابقًا{{else}}جديد{{/if}}</span></td>
+              <td class="px-3 py-4"><span class="rounded-full px-3 py-1 text-xs font-bold {{#if hasNotes}}bg-[#fff4e0] text-[#92600c]{{else}}bg-slate-100 text-slate-600{{/if}}">{{#if hasNotes}}نعم{{else}}لا{{/if}}</span></td>
+              <td class="whitespace-nowrap px-3 py-4">{{submittedLabel}}</td>
+              <td class="px-5 py-4">
+                <div class="flex justify-end gap-2">
+                  <a href="/registrations/{{id}}" aria-label="مراجعة طلب {{fullName}}" class="inline-flex min-h-10 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">مراجعة</a>
+                  {{#if ../canPlace}}<a href="/registrations/place/{{id}}" hx-get="/registrations/place/{{id}}" hx-target="#modal-root" aria-haspopup="dialog" aria-label="وضع {{fullName}} في حلقة" class="inline-flex min-h-10 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9] whitespace-nowrap">وضع في حلقة</a>{{/if}}
+                </div>
+              </td>
+            </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </div>
+  {{else}}
+    <p class="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center text-slate-600">{{#if searchField}}لا توجد نتائج لهذا البحث. <a class="font-bold underline" href="/registrations?status={{status}}">مسح البحث</a>{{else}}لا توجد طلبات هنا.{{/if}}</p>
+  {{/if}}
+  {{#if (or previous next)}}
+    <nav aria-label="الصفحات" class="flex gap-4 text-sm font-bold text-[#287a73]">{{#if previous}}<a href="{{previous}}">السابق</a>{{/if}}{{#if next}}<a href="{{next}}">التالي</a>{{/if}}</nav>
+  {{/if}}
+</section>

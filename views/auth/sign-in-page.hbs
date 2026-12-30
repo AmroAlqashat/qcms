@@ -10,6 +10,7 @@
         {{successMessage}}
       </p>
     {{/if}}
+    {{#if sessionEnded}}{{> ui/alert message="انتهت جلستك. سجّل الدخول مرة أخرى." warning=true}}{{/if}}
     {{> ui/form-error
       error=error
     }}
