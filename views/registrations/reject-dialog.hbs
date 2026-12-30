@@ -1,5 +1,5 @@
 {{#> ui/dialog id="reject-registration" icon="close" heading="رفض طلب التسجيل" description=student.fullName danger=true}}
-  <form method="post" action="/registrations/reject/{{id}}" class="space-y-4">
+  <form method="post" action="/registrations/reject/{{registrationId}}" class="space-y-4">
     {{> ui/csrf}}
     {{#if isNew}}
       <p class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-7 text-red-700">هذا طالب جديد، لذلك سيُحذف طلبه وبياناته نهائيًا. لا يمكن التراجع عن ذلك.</p>

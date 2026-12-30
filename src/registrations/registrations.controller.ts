@@ -158,7 +158,7 @@ export class RegistrationsController {
   @Render('registrations/reject-dialog')
   async showRejectDialog(@Param('id', ParseUUIDPipe) id: string) {
     return {
-      id,
+      registrationId: id,
       ...(await this.registrationsService.getRejectDialog(id)),
       activeNav: 'registrations',
       sectionTitle: 'طلبات التسجيل',
