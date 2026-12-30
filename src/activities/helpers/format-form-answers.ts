@@ -37,7 +37,7 @@ function optionLabel(component: FormComponent, value: unknown) {
 function formatDate(value: string, withTime: boolean) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('ar-JO', {
+  return new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
     dateStyle: 'long',
     ...(withTime ? { timeStyle: 'short' } : {}),
     timeZone: 'Asia/Amman',

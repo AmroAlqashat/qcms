@@ -8,7 +8,6 @@ import { AuthorizationModule } from './authorization/authorization.module';
 import { CsrfGuard } from './common/guards/csrf.guard';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuditModule } from './audit/audit.module';
 import { RolesModule } from './roles/roles.module';
@@ -68,7 +67,6 @@ import { DelegateRequestsInterceptor } from './delegates/interceptors/delegate-r
   ],
   controllers: [AppController],
   providers: [
-    AppService,
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: SessionAuthGuard },
     // Keep authorization after authentication while reusing the module provider.

@@ -7,7 +7,7 @@ export function today(on = new Date()) {
 }
 
 export function sessionDayLabel(sessionDate: Date) {
-  return new Intl.DateTimeFormat('ar-JO', {
+  return new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
     dateStyle: 'full',
     timeZone: 'UTC',
   }).format(sessionDate);

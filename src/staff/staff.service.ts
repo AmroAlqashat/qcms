@@ -1,5 +1,6 @@
 import { canAssignScope } from '../authorization/helpers/can-assign-scope';
 import { scopeLabels } from '../common/scope-labels-map';
+import { escapeLike, plainAlef } from '../common/search-text';
 import { AuthorizationService } from '../authorization/authorization.service';
 import {
   jobTitleLabels,
@@ -540,8 +541,12 @@ export class StaffService {
 
     //define search parameters
     if (searchField) {
+      const sameName = await this.prisma.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM "StaffMembers" WHERE strpos(translate(lower("fullName"),'أإآ','ااا'),${plainAlef(searchField)})>0`;
       where.OR = [
-        { fullName: { contains: searchField, mode: 'insensitive' } },
+        { id: { in: sameName.map(({ id }) => id) } },
+        { email: { contains: escapeLike(searchField), mode: 'insensitive' } },
         {
           jobTitle: {
             in: Object.values(JobTitle).filter(

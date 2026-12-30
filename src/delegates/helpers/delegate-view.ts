@@ -1,7 +1,7 @@
 import type { DelegatesService } from '../delegates.service';
 
 export function dateTimeLabel(date: Date) {
-  return new Intl.DateTimeFormat('ar-JO', {
+  return new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Asia/Amman',

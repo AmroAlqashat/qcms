@@ -59,6 +59,7 @@ export class SettingsController {
         ),
       },
       activeNav: 'settings',
+      sectionTitle: 'إعدادات المركز',
     };
   }
 
@@ -105,6 +106,7 @@ export class SettingsController {
           ),
         },
         activeNav: 'settings',
+        sectionTitle: 'إعدادات المركز',
         feedback: result ? 'تم حفظ التغييرات.' : 'لا توجد تغييرات للحفظ.',
       });
       return;

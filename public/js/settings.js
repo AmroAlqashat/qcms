@@ -85,7 +85,7 @@
       let money = '';
       try {
         if (currency.value)
-          money = `مثال عرض: ${new Intl.NumberFormat('ar-JO', { style: 'currency', currency: currency.value }).format(1234.5)}`;
+          money = `مثال عرض: ${new Intl.NumberFormat('ar-JO-u-nu-latn', { style: 'currency', currency: currency.value }).format(1234.5)}`;
       } catch {
         money = '';
       }

@@ -40,14 +40,14 @@ export class ActivitiesController {
   @Post('register-a-halaqa-in-an-activity/:activityId/:halaqaId')
   @Permission({
     permission_action: 'create',
-    permission_resource: 'activity_participants'
+    permission_resource: 'activity_participants',
   })
   async registerHalaqaInActivity(
     @Param('activityId') activitId: string,
     @Param('halaqaId') halaqaId: string,
-    @CurrentUser() actor: {id: string},
+    @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
-  ){
+  ) {
     await this.activitiesService.registerHalaqa(
       activitId,
       halaqaId,
@@ -182,7 +182,7 @@ export class ActivitiesController {
       // to open the app, so it also works from a phone on the LAN.
       applyUrl: `${req.protocol}://${req.get('host')}/applications/activities/${activity.id}`,
       closeDateLabel: activity.formClosesAt
-        ? new Intl.DateTimeFormat('ar-JO', {
+        ? new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
             dateStyle: 'medium',
             timeStyle: 'short',
             timeZone: 'Asia/Amman',

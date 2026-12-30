@@ -9,7 +9,7 @@ export function termView<
 >(term: T) {
   const format = (date: Date | null) =>
     date
-      ? new Intl.DateTimeFormat('ar-JO', {
+      ? new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
           dateStyle: 'medium',
           timeZone: 'UTC',
         }).format(date)

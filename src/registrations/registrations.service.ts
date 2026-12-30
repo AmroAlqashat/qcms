@@ -11,6 +11,7 @@ import {
   RegistrationStatus,
 } from '../prisma/generated/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { escapeLike, plainAlef } from '../common/search-text';
 import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { FilteredRegistrationsDto } from './dto/filter-registrations.dto';
 
@@ -38,15 +39,26 @@ export class RegistrationsService {
   async getRegistrations(filterDto: FilteredRegistrationsDto) {
     const { status, page = 1 } = filterDto;
     const search = filterDto.searchField?.trim();
+    const sameName = search
+      ? await this.prisma.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM "Students" WHERE strpos(translate(lower("fullName"),'أإآ','ااا'),${plainAlef(search)})>0`
+      : [];
     const where: Prisma.TermRegistrationsWhereInput = {
       status,
       ...(search
         ? {
             student: {
               OR: [
-                { fullName: { contains: search, mode: 'insensitive' } },
-                { studentNat: { nationalId: { contains: search } } },
-                { studentNat: { passportNumber: { contains: search } } },
+                { id: { in: sameName.map(({ id }) => id) } },
+                {
+                  studentNat: { nationalId: { contains: escapeLike(search) } },
+                },
+                {
+                  studentNat: {
+                    passportNumber: { contains: escapeLike(search) },
+                  },
+                },
               ],
             },
           }

@@ -20,6 +20,7 @@ import { Permission } from '../authorization/decorators/permissions-access.decor
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { ScopeType } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
+import { dayLabel } from '../registrations/helpers/registration-view';
 
 @Controller('roles')
 export class RolesController {
@@ -41,7 +42,11 @@ export class RolesController {
 
     return {
       activeNav: 'roles',
-      roles,
+      sectionTitle: 'قوالب الصلاحيات',
+      roles: roles.map((role) => ({
+        ...role,
+        createdLabel: dayLabel(role.createdAt),
+      })),
       permissions: {
         canCreateRole: await this.authorizationService.hasPermission(
           user.id,
@@ -75,6 +80,7 @@ export class RolesController {
     return {
       ...permissionsData,
       activeNav: 'roles',
+      sectionTitle: 'قوالب الصلاحيات',
     };
   }
   @Post('create')
@@ -125,6 +131,7 @@ export class RolesController {
       role,
       ...permissionsData,
       activeNav: 'roles',
+      sectionTitle: 'قوالب الصلاحيات',
       accountCount,
       canDeleteRole: await this.authorizationService.hasPermission(
         user.id,
@@ -167,6 +174,7 @@ export class RolesController {
     return {
       role,
       activeNav: 'roles',
+      sectionTitle: 'قوالب الصلاحيات',
     };
   }
   @Post('delete/:id')

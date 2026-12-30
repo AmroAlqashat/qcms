@@ -19,6 +19,7 @@ import { SettingsService } from '../settings/settings.service';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
+import { escapeLike, plainAlef } from '../common/search-text';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { GuardianDto } from './dto/guardian.dto';
 import { FilteredStudentsDto } from './dto/filter-students.dto';
@@ -214,6 +215,11 @@ export class StudentsService {
   ) {
     const { status, halaqaId, page = 1 } = filterDto;
     const search = filterDto.searchField?.trim();
+    const sameName = search
+      ? await this.prisma.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM "Students" WHERE strpos(translate(lower("fullName"),'أإآ','ااا'),${plainAlef(search)})>0`
+      : [];
     const active: Prisma.StudentsWhereInput = {
       enrollments: { some: { endedAt: null, halaqa: { archivedAt: null } } },
     };
@@ -233,14 +239,17 @@ export class StudentsService {
           ? [
               {
                 OR: [
+                  { id: { in: sameName.map(({ id }) => id) } },
                   {
-                    fullName: {
-                      contains: search,
-                      mode: Prisma.QueryMode.insensitive,
+                    studentNat: {
+                      nationalId: { contains: escapeLike(search) },
                     },
                   },
-                  { studentNat: { nationalId: { contains: search } } },
-                  { studentNat: { passportNumber: { contains: search } } },
+                  {
+                    studentNat: {
+                      passportNumber: { contains: escapeLike(search) },
+                    },
+                  },
                   ...(guardiansScope
                     ? [
                         {
@@ -250,7 +259,9 @@ export class StudentsService {
                               guardianLinks: {
                                 some: {
                                   guardian: {
-                                    primaryPhone: { contains: search },
+                                    primaryPhone: {
+                                      contains: escapeLike(search),
+                                    },
                                   },
                                 },
                               },

@@ -165,6 +165,14 @@ async function copyVendorFiles() {
     `${arabic}\nwindow['flatpickr-ar'] = window.flatpickr.l10ns.ar;\n`,
   );
 
+  // Date fields also load the time zones.
+  const zonesOut = path.join(VENDOR_OUT, 'cdn/moment-timezone/data/packed');
+  fs.mkdirSync(zonesOut, { recursive: true });
+  fs.copyFileSync(
+    path.join(ROOT, 'node_modules/moment-timezone/data/packed/latest.json'),
+    path.join(zonesOut, 'latest.json'),
+  );
+
   // Icon font files referenced by the CSS above as url(fonts/...).
   fs.cpSync(path.join(FORMIO_DIST, 'fonts'), path.join(VENDOR_OUT, 'fonts'), {
     recursive: true,

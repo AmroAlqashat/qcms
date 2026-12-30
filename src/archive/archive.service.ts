@@ -6,6 +6,7 @@ import {
 import { Prisma } from '../prisma/generated/client';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { plainAlef } from '../common/search-text';
 
 export type ArchiveListRow = {
   id: string;
@@ -157,7 +158,7 @@ export class ArchiveService {
         termName: string | null;
         canOpen: boolean;
       }[]
-    >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(lower(name),lower(${search}))>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`;
+    >`SELECT * FROM (${Prisma.join(sources, ' UNION ALL ')}) entries WHERE "archivedAt" IS NOT NULL AND (${type}='' OR kind=${type}) AND strpos(translate(lower(name),'أإآ','ااا'),${plainAlef(search)})>0 ORDER BY "archivedAt" DESC,CASE kind WHEN 'halaqas' THEN 0 WHEN 'terms' THEN 1 ELSE 2 END,id LIMIT 26 OFFSET ${(page - 1) * 25}`;
     const canRestore = await this.auth.hasPermission(
       actorId,
       'archive',
@@ -170,7 +171,7 @@ export class ArchiveService {
     const formattedRows: ArchiveListRow[] = rows.slice(0, 25).map((row) => ({
       ...row,
       label: { terms: 'فصل', halaqas: 'حلقة', activities: 'نشاط' }[row.kind],
-      date: row.archivedAt.toLocaleDateString('ar-JO'),
+      date: row.archivedAt.toLocaleDateString('ar-JO-u-nu-latn'),
       canRestore: row.directlyArchived && canRestore,
       groupOnly: false,
       children: [],

@@ -26,7 +26,24 @@
     </form>
   </div>
   {{#if students.length}}
-    <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+    <div class="grid gap-3 sm:hidden">
+      {{#each students}}
+        <article class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0"><h2 class="break-words font-bold">{{fullName}}</h2><p class="mt-1 text-sm text-slate-600"><bdi>{{identity}}</bdi></p></div>
+            <span class="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold {{#if isActive}}bg-[#f0faf9] text-[#287a73]{{else}}bg-slate-100 text-slate-600{{/if}}">{{#if isActive}}نشط{{else}}غير نشط{{/if}}</span>
+          </div>
+          {{#if (or ../canViewHalaqas ../canViewGuardians)}}
+          <dl class="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm">
+            {{#if ../canViewHalaqas}}<div><dt class="text-xs text-slate-600">الحلقات الحالية</dt><dd class="mt-1">{{#if halaqas}}{{halaqas}}{{else}}—{{/if}}</dd></div>{{/if}}
+            {{#if ../canViewGuardians}}<div><dt class="text-xs text-slate-600">ولي الأمر</dt><dd class="mt-1">{{#if guardian}}{{guardian.fullName}} · <bdi>{{guardian.primaryPhone}}</bdi>{{else}}—{{/if}}</dd></div>{{/if}}
+          </dl>
+          {{/if}}
+          <a href="/students/{{id}}" aria-label="فتح صفحة {{fullName}}" class="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">عرض</a>
+        </article>
+      {{/each}}
+    </div>
+    <div class="relative hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white sm:block">
       <table class="w-full min-w-[720px] text-sm">
         <thead class="bg-slate-50 text-slate-600">
           <tr>
