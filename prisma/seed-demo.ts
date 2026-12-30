@@ -29,7 +29,7 @@ import {
   type DelegateActionKey,
   delegateActions,
 } from '../src/delegates/delegate-actions';
-import { isMeetingDay } from '../src/halaqas/helpers/session-day';
+import { isMeetingDay, today } from '../src/halaqas/helpers/session-day';
 import { seedPermissions } from './seed-permissions';
 import {
   BUILT_IN_FORMS,
@@ -2015,7 +2015,10 @@ async function main() {
       date: day,
       students: enrollments
         .filter(
-          (row) => row.halaqaId === halaqas[halaqa] && row.endedAt === null,
+          (row) =>
+            row.halaqaId === halaqas[halaqa] &&
+            row.endedAt === null &&
+            today(row.enrolledAt) <= day,
         )
         .map((row, index) => ({
           enrollmentId: row.id,

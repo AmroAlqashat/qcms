@@ -9,7 +9,6 @@ import {
   Render,
   Req,
   Res,
-  Scope,
   UseFilters,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';

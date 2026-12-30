@@ -17,7 +17,13 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { AuditService } from '../audit/audit.service';
-import { ActivityLevel, AuditAction, AuditTarget, Prisma, ScopeType } from '../prisma/generated/client';
+import {
+  ActivityLevel,
+  AuditAction,
+  AuditTarget,
+  Prisma,
+  ScopeType,
+} from '../prisma/generated/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { TransactionIsolationLevel } from '../prisma/generated/internal/prismaNamespace';
 
@@ -28,12 +34,11 @@ export class ActivitiesService {
     private readonly audit: AuditService,
   ) {}
 
-  
   async registerHalaqa(
     activitId: string,
     halaqaId: string,
     actorId: string,
-    scope: ScopeType
+    scope: ScopeType,
   ) {
     try {
       return await this.prisma.$transaction(
@@ -44,7 +49,7 @@ export class ActivitiesService {
               select: { id: true },
             });
             const activityAuth = await tx.staffActivityAssignments.findFirst({
-              where: {staffId: actorId, activityId: activitId, endedAt: null},
+              where: { staffId: actorId, activityId: activitId, endedAt: null },
               select: { id: true },
             });
 
@@ -61,23 +66,21 @@ export class ActivitiesService {
             select: { id: true },
           });
 
-          if (!activty)
-            throw new NotFoundException('activty not found');
-          if (!halaqa)
-            throw new NotFoundException('halaqa not found');
+          if (!activty) throw new NotFoundException('activty not found');
+          if (!halaqa) throw new NotFoundException('halaqa not found');
 
           const halaqaStudents = await tx.enrollments.findMany({
             where: { halaqaId: halaqaId, endedAt: null },
             select: { studentId: true },
           });
 
-          for(const student of halaqaStudents) {
-            const activityParticipationExists = await tx.activityParticipants.findFirst({
-              where: {activityId: activitId, studentId: student.studentId},
-              select: { id: true },
-            });
-            if (activityParticipationExists)
-              continue;
+          for (const student of halaqaStudents) {
+            const activityParticipationExists =
+              await tx.activityParticipants.findFirst({
+                where: { activityId: activitId, studentId: student.studentId },
+                select: { id: true },
+              });
+            if (activityParticipationExists) continue;
             await tx.activityParticipants.create({
               data: {
                 activityId: activitId,
@@ -94,12 +97,12 @@ export class ActivitiesService {
               targetId: activitId,
               targetType: AuditTarget.ACTIVITY,
               actorId: actorId,
-            }
-          })
+            },
+          });
           return true;
         },
         { isolationLevel: TransactionIsolationLevel.Serializable },
-      )
+      );
     } catch (error) {
       rethrowWriteConflict(error);
     }
