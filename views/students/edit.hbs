@@ -14,9 +14,9 @@
           </select>
         </div>
         <div data-national-id>{{> ui/field id="student-national-id" name="studentNatId[nationalId]" label="الرقم الوطني" value=student.studentNat.nationalId maxlength="20" inputmode="numeric" dir="ltr"}}</div>
-        <div data-passport>{{> ui/field id="student-passport" name="studentNatId[passportNumber]" label="رقم جواز السفر" value=student.studentNat.passportNumber maxlength="50" dir="ltr"}}</div>
+        <div data-passport>{{> ui/field id="student-passport" name="studentNatId[passportNumber]" label="رقم جواز السفر" value=student.studentNat.passportNumber maxlength="20" dir="ltr"}}</div>
         {{> ui/field id="student-birth-date" name="Students[dateOfBirth]" label="تاريخ الميلاد" type="date" value=student.dateOfBirth max=today required=true}}
-        {{> ui/field id="student-phone" name="Students[studentPhone]" label="هاتف الطالب" value=student.studentPhone optional=true maxlength="20" inputmode="tel" dir="ltr"}}
+        {{> ui/phone-field id="student-phone" name="Students[studentPhone]" label="هاتف الطالب" value=student.studentPhone optional=true}}
         {{> ui/field id="student-school" name="Students[school]" label="المدرسة" value=student.school optional=true maxlength="150"}}
       </div>
       <div class="flex flex-wrap gap-3 border-t border-slate-100 pt-4">

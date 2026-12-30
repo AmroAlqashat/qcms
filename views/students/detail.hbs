@@ -20,7 +20,7 @@
           {{#if student.studentNat.nationalId}}<div><dt class="text-slate-500">الرقم الوطني</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.nationalId}}</bdi></dd></div>
           {{else}}<div><dt class="text-slate-500">رقم جواز السفر</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.passportNumber}}</bdi></dd></div>{{/if}}
           <div><dt class="text-slate-500">تاريخ الميلاد</dt><dd class="mt-1 font-bold">{{student.birthDateLabel}}</dd></div>
-          <div><dt class="text-slate-500">هاتف الطالب</dt><dd class="mt-1 font-bold">{{#if student.studentPhone}}<bdi>{{student.studentPhone}}</bdi>{{else}}—{{/if}}</dd></div>
+          <div><dt class="text-slate-500">هاتف الطالب</dt><dd class="mt-1 font-bold">{{#if student.studentPhone}}<bdi dir="ltr">{{student.studentPhone}}</bdi>{{else}}—{{/if}}</dd></div>
           <div><dt class="text-slate-500">المدرسة</dt><dd class="mt-1 font-bold">{{#if student.school}}{{student.school}}{{else}}—{{/if}}</dd></div>
         </dl>
       </section>
@@ -36,7 +36,7 @@
             <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-sm">
               <div>
                 <h3 class="font-bold">{{fullName}}</h3>
-                <p class="mt-1 text-slate-600"><bdi>{{primaryPhone}}</bdi>{{#if secondaryPhone}} · <bdi>{{secondaryPhone}}</bdi>{{/if}}</p>
+                <p class="mt-1 text-slate-600"><bdi dir="ltr">{{primaryPhone}}</bdi>{{#if secondaryPhone}} · <bdi dir="ltr">{{secondaryPhone}}</bdi>{{/if}}</p>
               </div>
               <div class="flex gap-2">
                 {{#if ../canEditGuardian}}<a href="/students/{{../student.id}}/guardians/{{id}}/edit" hx-get="/students/{{../student.id}}/guardians/{{id}}/edit" hx-target="#modal-root" aria-haspopup="dialog" aria-label="تعديل {{fullName}}" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">تعديل</a>{{/if}}

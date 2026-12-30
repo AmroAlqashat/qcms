@@ -8,6 +8,7 @@ import {
   IsUUID,
   ValidateIf,
 } from 'class-validator';
+import { cleanPhone, PHONE, PHONE_ERROR } from '../../common/phone';
 import { FormAnswers } from '../../forms/dto/form-answers.decorator';
 
 export class RegisterActivityDto {
@@ -31,25 +32,21 @@ export class ReturningGuestDto {
 
 export class RegisterGuestDto {
   @Transform(trimText)
+  @Matches(/\p{L}.*\p{L}/u, { message: 'أدخل اسمًا صحيحًا' })
   @IsString({ message: 'اسم الضيف مطلوب' })
   @Length(1, 150, { message: 'أدخل اسم الضيف بحد أقصى 150 حرفًا' })
   fullName!: string;
 
   @Transform(trimText)
+  @Matches(/\p{L}.*\p{L}/u, { message: 'أدخل اسمًا صحيحًا' })
   @IsString({ message: 'اسم ولي الأمر مطلوب' })
   @Length(1, 150, { message: 'أدخل اسم ولي الأمر بحد أقصى 150 حرفًا' })
   guardianName!: string;
 
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
-      ? value
-          .replace(/[٠-٩۰-۹]/g, (d) =>
-            String(d.charCodeAt(0) - (d <= '٩' ? 0x660 : 0x6f0)),
-          )
-          .replace(/[\s()-]/g, '')
-      : value,
+    typeof value === 'string' ? cleanPhone(value) : value,
   )
-  @Matches(/^\+?\d{7,15}$/, { message: 'أدخل رقم هاتف صالحًا لولي الأمر' })
+  @Matches(PHONE, { message: PHONE_ERROR })
   guardianPhone!: string;
 
   @FormAnswers()

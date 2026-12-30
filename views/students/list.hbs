@@ -36,7 +36,7 @@
           {{#if (or ../canViewHalaqas ../canViewGuardians)}}
           <dl class="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm">
             {{#if ../canViewHalaqas}}<div><dt class="text-xs text-slate-600">الحلقات الحالية</dt><dd class="mt-1">{{#if halaqas}}{{halaqas}}{{else}}—{{/if}}</dd></div>{{/if}}
-            {{#if ../canViewGuardians}}<div><dt class="text-xs text-slate-600">ولي الأمر</dt><dd class="mt-1">{{#if guardian}}{{guardian.fullName}} · <bdi>{{guardian.primaryPhone}}</bdi>{{else}}—{{/if}}</dd></div>{{/if}}
+            {{#if ../canViewGuardians}}<div><dt class="text-xs text-slate-600">ولي الأمر</dt><dd class="mt-1">{{#if guardian}}{{guardian.fullName}} · <bdi dir="ltr">{{guardian.primaryPhone}}</bdi>{{else}}—{{/if}}</dd></div>{{/if}}
           </dl>
           {{/if}}
           <a href="/students/{{id}}" aria-label="فتح صفحة {{fullName}}" class="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">عرض</a>
@@ -61,7 +61,7 @@
               <th scope="row" class="px-5 py-4 text-start font-bold">{{fullName}}</th>
               <td class="px-3 py-4"><bdi>{{identity}}</bdi></td>
               {{#if ../canViewHalaqas}}<td class="px-3 py-4">{{#if halaqas}}{{halaqas}}{{else}}—{{/if}}</td>{{/if}}
-              {{#if ../canViewGuardians}}<td class="px-3 py-4">{{#if guardian}}{{guardian.fullName}}<span class="mt-1 block text-xs text-slate-600"><bdi>{{guardian.primaryPhone}}</bdi></span>{{else}}—{{/if}}</td>{{/if}}
+              {{#if ../canViewGuardians}}<td class="px-3 py-4">{{#if guardian}}{{guardian.fullName}}<span class="mt-1 block text-xs text-slate-600"><bdi dir="ltr">{{guardian.primaryPhone}}</bdi></span>{{else}}—{{/if}}</td>{{/if}}
               <td class="px-3 py-4"><span class="whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold {{#if isActive}}bg-[#f0faf9] text-[#287a73]{{else}}bg-slate-100 text-slate-600{{/if}}">{{#if isActive}}نشط{{else}}غير نشط{{/if}}</span></td>
               <td class="px-5 py-4 text-end"><a href="/students/{{id}}" aria-label="فتح صفحة {{fullName}}" class="inline-flex min-h-10 items-center rounded-xl border border-[#a8dfdc] px-4 text-sm font-bold text-[#287a73] hover:bg-[#f0faf9]">عرض</a></td>
             </tr>

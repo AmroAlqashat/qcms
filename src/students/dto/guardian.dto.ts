@@ -6,31 +6,28 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { toLatinDigits } from '../../common/latin-digits';
-
-const PHONE = /^\+?\d{7,20}$/;
-
-function cleanPhone({ value }: { value: unknown }) {
-  return typeof value === 'string'
-    ? toLatinDigits(value).replace(/\s/g, '') || undefined
-    : value;
-}
+import { cleanPhone, PHONE, PHONE_ERROR } from '../../common/phone';
 
 export class GuardianDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
+  @Matches(/\p{L}.*\p{L}/u, { message: 'أدخل اسمًا صحيحًا' })
   @IsString({ message: 'اسم ولي الأمر مطلوب' })
   @IsNotEmpty({ message: 'اسم ولي الأمر مطلوب' })
   @MaxLength(100, { message: 'الاسم طويل جدًا' })
   fullName!: string;
 
-  @Transform(cleanPhone)
-  @Matches(PHONE, { message: 'أدخل رقم هاتف صحيحًا بالأرقام فقط' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? cleanPhone(value) : value,
+  )
+  @Matches(PHONE, { message: PHONE_ERROR })
   primaryPhone!: string;
 
-  @Transform(cleanPhone)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? cleanPhone(value) || undefined : value,
+  )
   @IsOptional()
-  @Matches(PHONE, { message: 'أدخل رقم هاتف صحيحًا بالأرقام فقط' })
+  @Matches(PHONE, { message: PHONE_ERROR })
   secondaryPhone?: string;
 }

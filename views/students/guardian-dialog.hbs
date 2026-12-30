@@ -3,8 +3,8 @@
     {{> ui/csrf}}
     <div data-form-message></div>
     {{> ui/field id="guardian-name" name="fullName" label="الاسم" value=guardian.fullName required=true maxlength="100"}}
-    {{> ui/field id="guardian-phone" name="primaryPhone" label="الهاتف الأساسي" value=guardian.primaryPhone required=true maxlength="21" inputmode="tel" dir="ltr"}}
-    {{> ui/field id="guardian-phone-2" name="secondaryPhone" label="الهاتف الاحتياطي" value=guardian.secondaryPhone optional=true maxlength="21" inputmode="tel" dir="ltr"}}
+    {{> ui/phone-field id="guardian-phone" name="primaryPhone" label="الهاتف الأساسي" value=guardian.primaryPhone required=true}}
+    {{> ui/phone-field id="guardian-phone-2" name="secondaryPhone" label="الهاتف الاحتياطي" value=guardian.secondaryPhone optional=true}}
     <p class="text-sm leading-7 text-slate-600">{{#if guardian}}يظهر التعديل عند جميع الطلاب المرتبطين بولي الأمر.{{else}}إذا كان الهاتف الأساسي مسجلًا لولي أمر موجود، فسيُربط ببياناته المحفوظة.{{/if}}</p>
     <div class="flex flex-wrap gap-3">{{> ui/submit label="حفظ"}} {{> ui/cancel}}</div>
   </form>

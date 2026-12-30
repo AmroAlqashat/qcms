@@ -19,6 +19,7 @@ import { SettingsService } from '../settings/settings.service';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import { splitAnswers, withFixedFields } from '../common/built-in-forms';
 import { NATIONALITY_VALUES } from '../common/countries';
+import { cleanPhone, PHONE, PHONE_ERROR, phoneSearch } from '../common/phone';
 import { escapeLike, plainAlef } from '../common/search-text';
 import { RegisterStudentDto } from './dto/register-student.dto';
 import { GuardianDto } from './dto/guardian.dto';
@@ -52,6 +53,10 @@ function dateOfBirthInAmman(value: string | Date): Date {
     parts.find((item) => item.type === type)?.value;
   const date = `${part('year')}-${part('month')}-${part('day')}`;
   return new Date(`${date}T00:00:00.000Z`);
+}
+
+function isBirthDate(date: Date) {
+  return date >= new Date('1900-01-01') && date <= new Date();
 }
 
 @Injectable()
@@ -260,7 +265,7 @@ export class StudentsService {
                                 some: {
                                   guardian: {
                                     primaryPhone: {
-                                      contains: escapeLike(search),
+                                      contains: escapeLike(phoneSearch(search)),
                                     },
                                   },
                                 },
@@ -405,7 +410,7 @@ export class StudentsService {
     const { nationality, nationalId, passportNumber } = dto.studentNatId;
     const isJordanian = nationality === 'jordan';
     const birthDate = dateOfBirthInAmman(dto.Students.dateOfBirth);
-    if (Number.isNaN(birthDate.getTime()))
+    if (!isBirthDate(birthDate))
       throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
 
     await this.changeStudent(studentId, actorId, scope, async (tx) => {
@@ -414,7 +419,7 @@ export class StudentsService {
         data: {
           fullName: dto.Students.fullName.trim(),
           dateOfBirth: birthDate,
-          studentPhone: dto.Students.studentPhone?.trim() || null,
+          studentPhone: dto.Students.studentPhone ?? null,
           school: dto.Students.school?.trim() || null,
           studentNat: {
             update: {
@@ -743,33 +748,41 @@ export class StudentsService {
       }
       return value.trim() || null;
     };
-    const studentPhone = optionalFormText('studentPhone');
+    const phoneAnswer = optionalFormText('studentPhone');
+    const studentPhone = phoneAnswer && cleanPhone(phoneAnswer);
+    if (studentPhone) formAnswers.studentPhone = studentPhone;
     const school = optionalFormText('schoolName');
     const specialNeedsNote = optionalFormText('specialNeedsClarification');
-    if (typeof fullName !== 'string' || !fullName.trim()) {
-      throw new UnprocessableEntityException('اسم الطالب مطلوب');
+    if (typeof fullName !== 'string' || !/\p{L}.*\p{L}/u.test(fullName)) {
+      throw new UnprocessableEntityException('أدخل اسم الطالب بشكل صحيح');
     }
     if (typeof dateOfBirth !== 'string' && !(dateOfBirth instanceof Date)) {
       throw new UnprocessableEntityException('تاريخ الميلاد مطلوب');
     }
     if (
       typeof guardianPrimaryPhone !== 'string' ||
-      !guardianPrimaryPhone.trim()
+      !PHONE.test(guardianPrimaryPhone)
     ) {
-      throw new UnprocessableEntityException('رقم هاتف ولي الأمر مطلوب');
+      throw new UnprocessableEntityException(PHONE_ERROR);
     }
     if (
       guardianSecondaryPhone !== null &&
       (typeof guardianSecondaryPhone !== 'string' ||
-        !guardianSecondaryPhone.trim())
+        !PHONE.test(guardianSecondaryPhone))
     ) {
-      throw new UnprocessableEntityException('رقم الهاتف الثاني غير صالح');
+      throw new UnprocessableEntityException(PHONE_ERROR);
     }
-    if (typeof guardianName !== 'string' || !guardianName.trim()) {
-      throw new UnprocessableEntityException('اسم ولي الأمر مطلوب');
+    if (studentPhone && !PHONE.test(studentPhone)) {
+      throw new UnprocessableEntityException(PHONE_ERROR);
+    }
+    if (
+      typeof guardianName !== 'string' ||
+      !/\p{L}.*\p{L}/u.test(guardianName)
+    ) {
+      throw new UnprocessableEntityException('أدخل اسم ولي الأمر بشكل صحيح');
     }
     const birthDate = dateOfBirthInAmman(dateOfBirth);
-    if (Number.isNaN(birthDate.getTime())) {
+    if (!isBirthDate(birthDate)) {
       throw new UnprocessableEntityException('تاريخ الميلاد غير صالح');
     }
 
@@ -789,9 +802,11 @@ export class StudentsService {
     if (fixedValues.nationality === 'jordan') {
       if (
         typeof fixedValues.nationalId !== 'string' ||
-        !fixedValues.nationalId
+        !/^\d{10}$/.test(fixedValues.nationalId)
       ) {
-        throw new UnprocessableEntityException('الرقم الوطني مطلوب');
+        throw new UnprocessableEntityException(
+          'الرقم الوطني يتكون من 10 أرقام',
+        );
       }
       identity = {
         nationality: 'jordan',
@@ -801,9 +816,9 @@ export class StudentsService {
     } else {
       if (
         typeof fixedValues.passportNumber !== 'string' ||
-        !fixedValues.passportNumber
+        !/^[A-Z0-9]{5,20}$/.test(fixedValues.passportNumber)
       ) {
-        throw new UnprocessableEntityException('رقم جواز السفر مطلوب');
+        throw new UnprocessableEntityException('رقم جواز السفر غير صالح');
       }
       identity = {
         nationality: fixedValues.nationality,

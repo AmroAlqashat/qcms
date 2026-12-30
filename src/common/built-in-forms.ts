@@ -1,17 +1,21 @@
 import { BuiltInFormPurpose, Prisma } from '../prisma/generated/client';
 import { toLatinDigits } from './latin-digits';
 import { COUNTRIES } from './countries';
+import { cleanPhone, PHONE_ERROR, PHONE_EXAMPLE, PHONE_HINT } from './phone';
 
 type FormComponent = Record<string, unknown> & { key: string };
 
 type BuiltInFormDefinition = {
   name: string;
   fixedFields: FormComponent[];
-  // Fields typed as digits: Arabic digits and spaces are allowed, then cleaned.
-  digitKeys: string[];
+  // Arabic digits and spaces are allowed in these, then cleaned.
+  idKeys: string[];
+  phoneKeys: string[];
 };
 
 const DIGITS = '0-9٠-٩۰-۹';
+// Hidden direction marks that come with a number copied from a phone.
+const MARKS = '\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069';
 
 const textField = (key: string, label: string, required = true) => ({
   type: 'textfield',
@@ -26,8 +30,14 @@ const phoneField = (key: string, label: string, required = true) => ({
   key,
   label,
   input: true,
-  validate: { required, pattern: `^\\+?[${DIGITS} ]{7,20}$` },
-  errors: { pattern: 'أدخل رقم هاتف صحيحًا بالأرقام فقط' },
+  placeholder: PHONE_EXAMPLE,
+  description: PHONE_HINT,
+  // Only the start and length; cleanPhone and PHONE check the rest.
+  validate: {
+    required,
+    pattern: `^[${MARKS} ]*(\\+|00|٠٠|[0٠۰][7٧۷])[${DIGITS}${MARKS} ()-]{7,22}$`,
+  },
+  errors: { pattern: PHONE_ERROR },
 });
 
 const nationalityField = () => ({
@@ -44,10 +54,7 @@ export const STUDENT_REGISTRATION_OPTIONAL_FIELDS: Prisma.InputJsonObject[] = [
   {
     ...textField('schoolName', 'اسم المدرسة', false),
   },
-  {
-    ...textField('studentPhone', 'رقم هاتف الطالب', false),
-    validate: { required: false, maxLength: 20 },
-  },
+  phoneField('studentPhone', 'رقم هاتف الطالب', false),
   {
     type: 'textarea',
     key: 'specialNeedsClarification',
@@ -74,13 +81,17 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
             nationalityField(),
             {
               ...textField('nationalId', 'الرقم الوطني للطالب'),
-              validate: { required: true, pattern: `^[${DIGITS}]{1,20}$` },
-              errors: { pattern: 'أدخل الرقم الوطني بالأرقام فقط' },
+              validate: { required: true, pattern: `^[${DIGITS}]{10}$` },
+              errors: { pattern: 'الرقم الوطني يتكون من 10 أرقام' },
               conditional: { show: true, when: 'nationality', eq: 'jordan' },
             },
             {
               ...textField('passportNumber', 'رقم جواز السفر'),
-              validate: { required: true, maxLength: 50 },
+              validate: {
+                required: true,
+                pattern: `^[A-Za-z${DIGITS} ]{5,20}$`,
+              },
+              errors: { pattern: 'رقم جواز السفر غير صالح' },
               customConditional: "show = data.nationality !== 'jordan';",
             },
             {
@@ -113,12 +124,8 @@ export const BUILT_IN_FORMS: Record<BuiltInFormPurpose, BuiltInFormDefinition> =
           ],
         },
       ],
-      digitKeys: [
-        'nationalId',
-        'passportNumber',
-        'guardianPrimaryPhone',
-        'guardianSecondaryPhone',
-      ],
+      idKeys: ['nationalId', 'passportNumber'],
+      phoneKeys: ['guardianPrimaryPhone', 'guardianSecondaryPhone'],
     },
   };
 
@@ -207,16 +214,20 @@ export function splitAnswers(
   answers: Record<string, unknown>,
 ) {
   const fixed = fixedFieldKeys(purpose);
-  const { digitKeys } = BUILT_IN_FORMS[purpose];
+  const { idKeys, phoneKeys } = BUILT_IN_FORMS[purpose];
   const entries = Object.entries(answers);
   const fixedValues = Object.fromEntries(
     entries
       .filter(([key]) => fixed.has(key))
       .map(([key, value]) => [
         key,
-        digitKeys.includes(key) && typeof value === 'string'
-          ? toLatinDigits(value).replace(/\s/g, '')
-          : value,
+        typeof value !== 'string'
+          ? value
+          : idKeys.includes(key)
+            ? toLatinDigits(value).replace(/\s/g, '').toUpperCase()
+            : phoneKeys.includes(key)
+              ? cleanPhone(value)
+              : value,
       ]),
   );
   return {

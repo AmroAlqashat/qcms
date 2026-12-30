@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { NATIONALITY_VALUES } from '../../common/countries';
 import { toLatinDigits } from '../../common/latin-digits';
+import { cleanPhone, PHONE, PHONE_ERROR } from '../../common/phone';
 
 export class StudentNatIdProfileDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -23,20 +24,28 @@ export class StudentNatIdProfileDto {
 
   @ValidateIf((dto: StudentNatIdProfileDto) => dto.nationality === 'jordan')
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? toLatinDigits(value).replace(/\s/g, '') : value,
+    typeof value === 'string'
+      ? toLatinDigits(value).replace(/\s/g, '').toUpperCase()
+      : value,
   )
-  @Matches(/^\d{1,20}$/, { message: 'أدخل الرقم الوطني بالأرقام فقط' })
+  @Matches(/^\d{10}$/, { message: 'الرقم الوطني يتكون من 10 أرقام' })
   nationalId?: string;
 
   @ValidateIf((dto: StudentNatIdProfileDto) => dto.nationality !== 'jordan')
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? toLatinDigits(value).replace(/\s/g, '') : value,
+    typeof value === 'string'
+      ? toLatinDigits(value).replace(/\s/g, '').toUpperCase()
+      : value,
   )
-  @Matches(/^\S{1,50}$/, { message: 'أدخل رقم جواز السفر' })
+  @Matches(/^[A-Z0-9]{5,20}$/, { message: 'رقم جواز السفر غير صالح' })
   passportNumber?: string;
 }
 
 export class StudentProfileDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @Matches(/\p{L}.*\p{L}/u, { message: 'أدخل اسمًا صحيحًا' })
   @IsString({ message: 'اسم الطالب مطلوب' })
   @IsNotEmpty({ message: 'اسم الطالب مطلوب' })
   @MaxLength(100, { message: 'الاسم طويل جدًا' })
@@ -45,9 +54,11 @@ export class StudentProfileDto {
   @IsISO8601({ strict: true }, { message: 'تاريخ الميلاد غير صالح' })
   dateOfBirth!: string;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? cleanPhone(value) || undefined : value,
+  )
   @IsOptional()
-  @IsString({ message: 'رقم الهاتف غير صالح' })
-  @MaxLength(20, { message: 'رقم الهاتف طويل جدًا' })
+  @Matches(PHONE, { message: PHONE_ERROR })
   studentPhone?: string;
 
   @IsOptional()

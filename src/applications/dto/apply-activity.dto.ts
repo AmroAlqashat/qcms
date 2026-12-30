@@ -10,10 +10,10 @@ import { FormAnswers } from '../../forms/dto/form-answers.decorator';
 import { toLatinDigits } from '../../common/latin-digits';
 import { NATIONALITY_VALUES } from '../../common/countries';
 
-// Latin digits and no spaces.
+// Latin digits, capital letters and no spaces.
 function latinDigits({ value }: { value: unknown }) {
   return typeof value === 'string'
-    ? toLatinDigits(value).replace(/\s/g, '')
+    ? toLatinDigits(value).replace(/\s/g, '').toUpperCase()
     : value;
 }
 
@@ -31,12 +31,12 @@ export class ApplyActivityDto {
 
   @ValidateIf((dto: ApplyActivityDto) => dto.nationality === 'jordan')
   @Transform(latinDigits)
-  @Matches(/^\d{1,20}$/, { message: 'أدخل الرقم الوطني بالأرقام فقط' })
+  @Matches(/^\d{10}$/, { message: 'الرقم الوطني يتكون من 10 أرقام' })
   nationalId?: string;
 
   @ValidateIf((dto: ApplyActivityDto) => dto.nationality !== 'jordan')
   @Transform(latinDigits)
-  @Matches(/^\S{1,50}$/, { message: 'أدخل رقم جواز السفر' })
+  @Matches(/^[A-Z0-9]{5,20}$/, { message: 'رقم جواز السفر غير صالح' })
   passportNumber?: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'أدخل تاريخ الميلاد' })

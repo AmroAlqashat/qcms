@@ -20,14 +20,14 @@
           {{#if student.studentNat.nationalId}}<div><dt class="text-slate-500">الرقم الوطني</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.nationalId}}</bdi></dd></div>
           {{else}}<div><dt class="text-slate-500">رقم جواز السفر</dt><dd class="mt-1 font-bold"><bdi>{{student.studentNat.passportNumber}}</bdi></dd></div>{{/if}}
           <div><dt class="text-slate-500">تاريخ الميلاد</dt><dd class="mt-1 font-bold">{{student.birthDateLabel}}</dd></div>
-          <div><dt class="text-slate-500">هاتف الطالب</dt><dd class="mt-1 font-bold">{{#if student.studentPhone}}<bdi>{{student.studentPhone}}</bdi>{{else}}—{{/if}}</dd></div>
+          <div><dt class="text-slate-500">هاتف الطالب</dt><dd class="mt-1 font-bold">{{#if student.studentPhone}}<bdi dir="ltr">{{student.studentPhone}}</bdi>{{else}}—{{/if}}</dd></div>
           <div><dt class="text-slate-500">المدرسة</dt><dd class="mt-1 font-bold">{{#if student.school}}{{student.school}}{{else}}—{{/if}}</dd></div>
         </dl>
       </section>
       <section class="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 class="mb-4 font-extrabold">أولياء الأمور</h2>
         {{#each student.guardianLinks}}
-          <p class="py-1 text-sm"><strong>{{guardian.fullName}}</strong> · <bdi>{{guardian.primaryPhone}}</bdi></p>
+          <p class="py-1 text-sm"><strong>{{guardian.fullName}}</strong> · <bdi dir="ltr">{{guardian.primaryPhone}}</bdi></p>
         {{else}}
           <p class="text-sm text-slate-600">لا يوجد ولي أمر مسجّل.</p>
         {{/each}}

@@ -1,8 +1,10 @@
 import { JobTitle } from '../../prisma/generated/client';
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsString,
   IsEnum,
+  Matches,
   MaxLength,
   MinLength,
   IsNotEmpty,
@@ -14,6 +16,10 @@ export class InviteStaffDto {
   @IsNotEmpty({ message: 'البريد الإلكتروني مطلوب' })
   email: string;
 
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @Matches(/\p{L}.*\p{L}/u, { message: 'أدخل اسمًا صحيحًا' })
   @IsString({ message: 'الاسم الكامل يجب أن يكون نصًا' })
   @MinLength(2, { message: 'يجب ألا يقل الاسم الكامل عن حرفين' })
   @MaxLength(100, { message: 'يجب ألا يتجاوز الاسم الكامل 100 حرف' })

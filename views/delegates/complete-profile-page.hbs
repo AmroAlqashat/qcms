@@ -19,16 +19,13 @@
       maxlength="100"
       error=errors.name
     }}
-    {{> ui/field
+    {{> ui/phone-field
       id="delegate-phone"
       name="phone"
       label="رقم الهاتف"
-      type="tel"
       value=form.phone
       required=true
       autocomplete="tel"
-      dir="ltr"
-      maxlength="20"
       error=errors.phone
     }}
     {{> ui/submit
