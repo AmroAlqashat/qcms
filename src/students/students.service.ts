@@ -859,7 +859,23 @@ export class StudentsService {
               await tx.guardianStudentLinks.create({
                 data: { guardianId: guardian.id, studentId: studentId },
               });
-            } else if (studentPhone || school || specialNeedsNote) {
+            } else {
+              if (
+                existingIdentity?.student?.dateOfBirth
+                  .toISOString()
+                  .slice(0, 10) !== birthDate.toISOString().slice(0, 10)
+              )
+                throw new ConflictException(
+                  'رقم الهوية وتاريخ الميلاد غير متطابقين. تحقق منهما أو تواصل مع إدارة المركز',
+                );
+              const waiting = await tx.termRegistrations.findFirst({
+                where: { studentId, status: RegistrationStatus.PENDING },
+                select: { id: true },
+              });
+              if (waiting)
+                throw new ConflictException(
+                  'يوجد طلب تسجيل لهذا الطالب بانتظار القرار. لا يمكن إرسال طلب آخر',
+                );
               await tx.students.update({
                 where: { id: studentId },
                 data: {
@@ -878,17 +894,6 @@ export class StudentsService {
                 },
               });
             }
-            // Sent again: update the waiting request and keep its place.
-            const waiting = await tx.termRegistrations.findFirst({
-              where: { studentId, status: RegistrationStatus.PENDING },
-              orderBy: { submittedAt: 'asc' },
-              select: { id: true },
-            });
-            if (waiting)
-              return tx.termRegistrations.update({
-                where: { id: waiting.id },
-                data: { formAnswers: formAnswers as Prisma.InputJsonValue },
-              });
             return tx.termRegistrations.create({
               data: {
                 studentId,

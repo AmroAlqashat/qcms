@@ -203,6 +203,18 @@ export class ActivitiesService {
               errors: { formId: 'النموذج المحدد غير موجود' },
             });
 
+          // The edit page doesn't show archived halaqas, so keep their links.
+          const archivedLinks =
+            id && level !== ActivityLevel.CENTER_WIDE
+              ? await tx.halaqaActivities.findMany({
+                  where: {
+                    activityId: id,
+                    halaqa: { archivedAt: { not: null } },
+                  },
+                  select: { halaqaId: true },
+                })
+              : [];
+
           const data = {
             formId: form.id,
             isFormEnabled: createActivityDto.isFormEnabled === 'true',
@@ -215,7 +227,15 @@ export class ActivitiesService {
             location,
             date: new Date(date + 'T' + createActivityDto.time + ':00+03:00'),
             halaqaActivities: {
-              ...(id ? { deleteMany: {} } : {}),
+              ...(id
+                ? {
+                    deleteMany: {
+                      halaqaId: {
+                        notIn: archivedLinks.map(({ halaqaId }) => halaqaId),
+                      },
+                    },
+                  }
+                : {}),
               create: halaqaIds.map((halaqaId) => ({
                 halaqa: { connect: { id: halaqaId } },
               })),

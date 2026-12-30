@@ -17,6 +17,7 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  Logger,
   Param,
   Post,
   Query,
@@ -53,6 +54,8 @@ import { UpdateStaffActivitiesDto } from './dto/update-staff-activity.dto';
 
 @Controller('staff')
 export class StaffController {
+  private readonly logger = new Logger(StaffController.name);
+
   constructor(
     private readonly staffService: StaffService,
     private readonly authorizationService: AuthorizationService,
@@ -608,12 +611,12 @@ export class StaffController {
     try {
       await this.staffService.sendForgotPasswordOtp(dto.email);
     } catch (error: unknown) {
-      // Keep the same response for unknown accounts and account-specific cooldowns.
+      // The same answer for every email, so nobody learns who has an account.
       if (
         !(error instanceof HttpException) ||
         error.getStatus() !== Number(HttpStatus.TOO_MANY_REQUESTS)
       )
-        throw error;
+        this.logger.error(error);
     }
     const notice =
       'إذا كان البريد مرتبطًا بحساب نشط، فسيصلك رمز تحقق. انتظر دقيقة قبل إعادة الإرسال.';

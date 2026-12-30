@@ -21,7 +21,7 @@ model StaffMembers {
   updatedAt              DateTime                   @updatedAt
   dateOfBirth            DateTime?                  @db.Date
   mustChangePassword     Boolean
-  nationalId             String?                    @db.VarChar(30)
+  nationalId             String?                    @unique @db.VarChar(30)
   phone                  String?                    @db.VarChar(20)
   isDeleted              Boolean                    @default(false)
   isSuperAdmin           Boolean                    @default(false)
