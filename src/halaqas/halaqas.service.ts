@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { rethrowWriteConflict } from '../prisma/write-conflict';
 import { createHalaqaDto } from './dto/create-halaqa.dto';
 import { HalaqaAttendanceDto } from './dto/halaqa-attendance.dto';
-import { isMeetingDay, today } from './helpers/session-day';
+import { isInTerm, isMeetingDay, today } from './helpers/session-day';
 
 @Injectable()
 export class HalaqasService {
@@ -230,11 +230,13 @@ export class HalaqasService {
         name: true,
         archivedAt: true,
         meetingDays: true,
+        term: { select: { startDate: true, endDate: true } },
         enrollments: {
           where: await this.studentsIn(id),
           orderBy: { student: { fullName: 'asc' } },
           select: {
             id: true,
+            enrolledAt: true,
             student: { select: { fullName: true } },
             halaqaAttendances: {
               where: { sessionDate: new Date(date) },
@@ -245,7 +247,13 @@ export class HalaqasService {
       },
     });
     if (!halaqa) throw new NotFoundException('الحلقة غير موجودة');
-    return halaqa;
+    return {
+      ...halaqa,
+      enrollments: halaqa.enrollments.filter(
+        ({ enrolledAt, halaqaAttendances }) =>
+          halaqaAttendances.length || today(enrolledAt) <= date,
+      ),
+    };
   }
 
   async getLastSessionDate(id: string) {
@@ -303,17 +311,28 @@ export class HalaqasService {
             where: { id, archivedAt: null, ...this.visibility(actorId, scope) },
             select: {
               meetingDays: true,
-              enrollments: { where: { endedAt: null }, select: { id: true } },
+              term: { select: { startDate: true, endDate: true } },
+              enrollments: {
+                where: { endedAt: null },
+                select: { id: true, enrolledAt: true },
+              },
             },
           });
           if (!halaqa)
             throw new NotFoundException('الحلقة غير موجودة أو مؤرشفة');
           if (dto.date > today(takenAt))
             throw new ForbiddenException('لا يمكن تسجيل حضور يوم لم يأتِ بعد');
+          if (!isInTerm(halaqa.term, dto.date))
+            throw new ForbiddenException('هذا اليوم خارج تواريخ الفصل');
           if (!isMeetingDay(halaqa.meetingDays, dto.date))
             throw new ForbiddenException('لا تلتقي الحلقة في هذا اليوم');
 
-          const ids = new Set(halaqa.enrollments.map((e) => e.id));
+          // Only the students who had joined by that day.
+          const ids = new Set(
+            halaqa.enrollments
+              .filter((e) => today(e.enrolledAt) <= dto.date)
+              .map((e) => e.id),
+          );
           if (
             dto.students.length !== ids.size ||
             dto.students.some((student) => !ids.has(student.enrollmentId))

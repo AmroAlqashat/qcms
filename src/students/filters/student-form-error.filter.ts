@@ -15,6 +15,7 @@ export class StudentFormErrorFilter extends HttpExceptionFilter {
       super.catch(exception, host);
       return;
     }
+    const details = exception.getResponse();
     host
       .switchToHttp()
       .getResponse<Response>()
@@ -22,7 +23,11 @@ export class StudentFormErrorFilter extends HttpExceptionFilter {
       .set({ 'Cache-Control': 'no-store', 'X-QCMS-Fragment': 'true' })
       .render('partials/ui/form-error', {
         layout: false,
-        error: this.getMessage(exception.getResponse()),
+        error: this.getMessage(details),
+        linkGuardianId:
+          typeof details === 'object'
+            ? (details as { linkGuardianId?: string }).linkGuardianId
+            : undefined,
       });
   }
 }

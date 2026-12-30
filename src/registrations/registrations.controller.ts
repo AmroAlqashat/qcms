@@ -175,8 +175,9 @@ export class RegistrationsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor: { id: string },
   ) {
-    const { student, submittedAt, decidedAt, ...registration } =
+    const { student, submittedAt, decidedAt, sentGuardian, ...registration } =
       await this.registrationsService.getRegistration(id);
+    const [sentPhone, ...sentName] = sentGuardian?.split(' · ').reverse() ?? [];
     const isPending = registration.status === RegistrationStatus.PENDING;
     return {
       registration,
@@ -185,6 +186,10 @@ export class RegistrationsController {
         birthDateLabel: birthDateLabel(student.dateOfBirth),
         nationalityLabel: nationalityLabel(student.studentNat.nationality),
         isReturning: student.enrollments.length > 0,
+      },
+      sentGuardian: sentGuardian && {
+        fullName: sentName.reverse().join(' · '),
+        primaryPhone: sentPhone,
       },
       submittedLabel: dayLabel(submittedAt),
       decidedLabel: decidedAt && dayLabel(decidedAt),

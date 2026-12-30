@@ -6,6 +6,18 @@ export function today(on = new Date()) {
   );
 }
 
+// An open term has no dates, so every day is in it.
+export function isInTerm(
+  term: { startDate: Date | null; endDate: Date | null },
+  date: string,
+) {
+  const day = (on: Date) => on.toISOString().slice(0, 10);
+  return (
+    (!term.startDate || date >= day(term.startDate)) &&
+    (!term.endDate || date <= day(term.endDate))
+  );
+}
+
 export function sessionDayLabel(sessionDate: Date) {
   return new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
     dateStyle: 'full',

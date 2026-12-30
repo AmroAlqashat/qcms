@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -30,4 +31,9 @@ export class GuardianDto {
   @IsOptional()
   @Matches(PHONE, { message: PHONE_ERROR })
   secondaryPhone?: string;
+
+  // Sent after the staff confirms linking the guardian who has this phone.
+  @IsOptional()
+  @IsUUID(undefined, { message: 'معرّف ولي الأمر غير صالح' })
+  linkGuardianId?: string;
 }

@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CreateTermDto } from './dto/create-term.dto';
+import { EditTermDto } from './dto/edit-term.dto';
 import { ActorEndpointPermissionScope } from '../authorization/decorators/actor-endpoint-permission-scope.decorator';
 import { TermsService } from './terms.service';
 import { Permission } from '../authorization/decorators/permissions-access.decorator';
@@ -23,6 +24,7 @@ import { ScopeType } from '../prisma/generated/client';
 import { FilteredTermsDto } from './dto/filter-terms.dto';
 import { termView } from './helpers/term-view';
 import { CreateTermErrorFilter } from './filters/create-term-error.filter';
+import { StudentFormErrorFilter } from '../students/filters/student-form-error.filter';
 
 @Controller('terms')
 export class TermsController {
@@ -108,7 +110,7 @@ export class TermsController {
     @CurrentUser() actor: { id: string },
     @ActorEndpointPermissionScope() scope: ScopeType,
   ) {
-    const [canViewHalaqas, canCreateHalaqa] = await Promise.all([
+    const [canViewHalaqas, canCreateHalaqa, canEditTerm] = await Promise.all([
       this.authorizationSerivce.hasPermission(
         actor.id,
         'halaqas',
@@ -121,15 +123,70 @@ export class TermsController {
         'create',
         ScopeType.CENTER_WIDE,
       ),
+      this.authorizationSerivce.hasPermission(
+        actor.id,
+        'terms',
+        'update',
+        ScopeType.CENTER_WIDE,
+      ),
     ]);
     const term = await this.termsService.getTerm(id, scope, canViewHalaqas);
     return {
       term: termView(term),
       title: `الفصل ${term.termId}`,
-      permissions: { canViewHalaqas, canCreateHalaqa },
+      permissions: { canViewHalaqas, canCreateHalaqa, canEditTerm },
       activeNav: 'terms',
       sectionTitle: `الفصل ${term.termId}`,
     };
+  }
+
+  @Get(':id/edit')
+  @Permission({ permission_resource: 'terms', permission_action: 'update' })
+  @Render('terms/edit-term-dialog')
+  async showEditTermDialog(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الفصل غير موجود'),
+      }),
+    )
+    id: string,
+    @ActorEndpointPermissionScope() scope: ScopeType,
+  ) {
+    const term = await this.termsService.getTermDates(id, scope);
+    return {
+      term,
+      startDate: term.startDate.toISOString().slice(0, 10),
+      endDate: term.endDate.toISOString().slice(0, 10),
+      heading: `تعديل الفصل ${term.termId}`,
+      activeNav: 'terms',
+      sectionTitle: `الفصل ${term.termId}`,
+    };
+  }
+
+  @Post(':id/edit')
+  @Permission({ permission_resource: 'terms', permission_action: 'update' })
+  @UseFilters(StudentFormErrorFilter)
+  async editTerm(
+    @Param(
+      'id',
+      new ParseUUIDPipe({
+        exceptionFactory: () => new NotFoundException('الفصل غير موجود'),
+      }),
+    )
+    id: string,
+    @Body() dto: EditTermDto,
+    @CurrentUser() actor: { id: string },
+    @ActorEndpointPermissionScope() scope: ScopeType,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    await this.termsService.editTerm(id, dto, actor.id, scope);
+    if (request.get('HX-Request') === 'true') {
+      response.setHeader('HX-Redirect', `/terms/${id}`).status(204).send();
+      return;
+    }
+    response.redirect(303, `/terms/${id}`);
   }
 
   @Post('create')

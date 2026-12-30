@@ -880,6 +880,13 @@ export class StaffService {
               },
               data: { endedAt: new Date() },
             });
+            await tx.delegatePermissions.deleteMany({
+              where: {
+                halaqaId: { in: toRemove.map(({ halaqaId }) => halaqaId) },
+                delegate: { createdById: staffId },
+              },
+            });
+            await this.endDelegates(tx, staffId, actorId, true);
           }
           if (toAdd.length) {
             await tx.staffClassAssignments.createMany({
@@ -968,6 +975,15 @@ export class StaffService {
               },
               data: { endedAt: new Date() },
             });
+            await tx.delegatePermissions.deleteMany({
+              where: {
+                activityId: {
+                  in: toRemove.map(({ activityId }) => activityId),
+                },
+                delegate: { createdById: staffId },
+              },
+            });
+            await this.endDelegates(tx, staffId, actorId, true);
           }
           if (toAdd.length) {
             await tx.staffActivityAssignments.createMany({
@@ -1014,6 +1030,43 @@ export class StaffService {
     });
   }
 
+  // Ends the access of this staff member's helpers. Requests already sent stay.
+  private async endDelegates(
+    tx: Prisma.TransactionClient,
+    staffId: string,
+    actorId: string,
+    onlyWithoutPermissions = false,
+  ) {
+    const delegates = await tx.delegates.findMany({
+      where: {
+        createdById: staffId,
+        username: { not: null },
+        ...(onlyWithoutPermissions
+          ? { delegatePermissions: { none: {} } }
+          : {}),
+      },
+      select: { id: true },
+    });
+    for (const { id } of delegates) {
+      await tx.delegates.update({
+        where: { id },
+        data: {
+          username: null,
+          passwordHash: null,
+          accessExpiresAt: new Date(),
+        },
+      });
+      await tx.delegatePermissions.deleteMany({ where: { delegateId: id } });
+      await this.audit.record(tx, {
+        actorId,
+        actionType: AuditAction.DELEGATE_CANCELLED,
+        targetType: AuditTarget.DELEGATE,
+        targetId: id,
+        isSuccess: true,
+      });
+    }
+  }
+
   async deactivateStaff(
     staffId: string,
     actorId: string,
@@ -1054,6 +1107,7 @@ export class StaffService {
             sessionVersion: { increment: 1 },
           },
         });
+        await this.endDelegates(tx, staffId, actorId);
         await this.audit.record(tx, {
           actorId,
           targetType: 'STAFF',
@@ -1164,6 +1218,7 @@ export class StaffService {
             where: { staffId, endedAt: null },
             data: { endedAt },
           });
+          await this.endDelegates(tx, staffId, actorId);
           await tx.staffMembers.update({
             where: { id: staffId, isDeleted: false },
             data: {

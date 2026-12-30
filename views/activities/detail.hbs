@@ -144,8 +144,8 @@
             <li>
               {{#if ../canAttend}}
                 <input type="hidden" name="roster" value="{{id}}">
-                <div class="flex items-center gap-2">
-                <label class="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                <div class="flex flex-wrap items-center justify-end gap-2 pb-2 sm:flex-nowrap sm:pb-0">
+                <label class="flex min-h-14 min-w-0 flex-1 basis-full sm:basis-0 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
                   <span class="flex min-w-0 items-center gap-3">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f0faf9] text-[#287a73]">{{> ui/icon name="user" class="h-4 w-4"}}</span>
                     <span class="min-w-0 truncate font-semibold">{{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}</span>
@@ -163,9 +163,16 @@
                   {{> ui/icon name="document" class="h-4 w-4"}}<span class="hidden sm:inline">الإجابات</span>
                 </a>
                 {{/if}}
+                {{#if ../canRemoveParticipants}}{{#unless attendanceStatus}}
+                <a href="/activities/{{../activity.id}}/participants/{{id}}/delete" hx-get="/activities/{{../activity.id}}/participants/{{id}}/delete" hx-target="#modal-root" aria-haspopup="dialog"
+                  aria-label="إزالة {{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}"
+                  class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-bold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700">
+                  {{> ui/icon name="trash" class="h-4 w-4"}}<span class="hidden sm:inline">إزالة</span>
+                </a>
+                {{/unless}}{{/if}}
                 </div>
               {{else}}
-                <div class="flex min-h-14 items-center justify-between gap-3 px-2 py-2">
+                <div class="flex min-h-14 flex-wrap items-center justify-between gap-3 px-2 py-2">
                   <span class="flex min-w-0 items-center gap-3">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f0faf9] text-[#287a73]">{{> ui/icon name="user" class="h-4 w-4"}}</span>
                     <span class="min-w-0 truncate font-semibold">{{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}</span>
@@ -187,6 +194,13 @@
                   {{> ui/icon name="document" class="h-4 w-4"}}<span class="hidden sm:inline">الإجابات</span>
                 </a>
                   {{/if}}
+                  {{#if ../canRemoveParticipants}}{{#unless attendanceStatus}}
+                <a href="/activities/{{../activity.id}}/participants/{{id}}/delete" hx-get="/activities/{{../activity.id}}/participants/{{id}}/delete" hx-target="#modal-root" aria-haspopup="dialog"
+                  aria-label="إزالة {{#if guest}}{{guest.fullName}}{{else}}{{student.fullName}}{{/if}}"
+                  class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-bold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700">
+                  {{> ui/icon name="trash" class="h-4 w-4"}}<span class="hidden sm:inline">إزالة</span>
+                </a>
+                {{/unless}}{{/if}}
                   </span>
                 </div>
               {{/if}}

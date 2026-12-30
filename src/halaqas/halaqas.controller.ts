@@ -25,7 +25,7 @@ import { FilteredAttendanceSummaryDto } from './dto/filter-attendance-summary.dt
 import { HalaqaAttendanceDto } from './dto/halaqa-attendance.dto';
 import { dayLabel } from '../registrations/helpers/registration-view';
 import { attendanceSummaryView } from './helpers/attendance-summary-view';
-import { isMeetingDay, today } from './helpers/session-day';
+import { isInTerm, isMeetingDay, today } from './helpers/session-day';
 import { HalaqasService } from './halaqas.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { CreateHalaqaErrorFilter } from './filters/create-halaqa-error.filter';
@@ -259,6 +259,7 @@ export class HalaqasController {
     );
     const meetsOnDate = isMeetingDay(halaqa.meetingDays, date);
     const isFuture = date > today();
+    const isOutsideTerm = !isInTerm(halaqa.term, date);
     return {
       halaqa: {
         ...halaqa,
@@ -270,11 +271,13 @@ export class HalaqasController {
       isSaved,
       meetsOnDate,
       isFuture,
+      isOutsideTerm,
       canTake:
         !archived &&
         !isSaved &&
         meetsOnDate &&
         !isFuture &&
+        !isOutsideTerm &&
         (await this.permitsAttendance(actor.id, id, 'create')),
       canEdit:
         !archived &&

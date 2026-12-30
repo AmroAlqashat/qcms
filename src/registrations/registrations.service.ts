@@ -114,6 +114,7 @@ export class RegistrationsService {
           decidedAt: true,
           decidedById: true,
           rejectionReason: true,
+          sentGuardian: true,
           formAnswers: true,
           student: {
             select: {

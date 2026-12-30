@@ -72,7 +72,7 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     resource: 'الفصول الدراسية',
     category: 'الحلقات والأنشطة',
     scopes: 'C',
-    actions: ['create', 'read'],
+    actions: ['create', 'read', 'update'],
   },
   {
     resource: 'الحلقات',
@@ -101,7 +101,6 @@ const permissionResources: readonly PermissionResourceDefinition[] = [
     resource: 'مشاركو الأنشطة',
     category: 'الحلقات والأنشطة',
     scopes: 'CH',
-    actions: ['create', 'read', 'update'],
   },
   {
     resource: 'حضور الحلقات',

@@ -8,6 +8,7 @@ import { isActivityDay } from './helpers/activity-view';
 import { formatFormAnswers } from './helpers/format-form-answers';
 import { validateFormAnswers } from '../forms/helpers/validate-form-answers';
 import {
+  ConflictException,
   ForbiddenException,
   UnprocessableEntityException,
   Injectable,
@@ -397,6 +398,63 @@ export class ActivitiesService {
     if (!activity) throw new NotFoundException('النشاط غير موجود');
     return activity;
   }
+  async getRemovableParticipant(
+    activityId: string,
+    participantId: string,
+    actorId: string,
+    scope: ScopeType,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
+    const participant = await tx.activityParticipants.findFirst({
+      where: {
+        id: participantId,
+        activityId,
+        activity: { ...this.active, ...this.visibility(actorId, scope) },
+      },
+      select: {
+        attendanceStatus: true,
+        student: { select: { fullName: true } },
+        guest: { select: { fullName: true } },
+      },
+    });
+    if (!participant) throw new NotFoundException('المشارك غير موجود');
+    if (participant.attendanceStatus)
+      throw new ConflictException('لا يمكن إزالة مشارك بعد تسجيل الحضور');
+    return participant;
+  }
+
+  async removeParticipant(
+    activityId: string,
+    participantId: string,
+    actorId: string,
+    scope: ScopeType,
+  ) {
+    await this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.getRemovableParticipant(
+            activityId,
+            participantId,
+            actorId,
+            scope,
+            tx,
+          );
+          await tx.activityParticipants.delete({
+            where: { id: participantId },
+          });
+          await this.audit.record(tx, {
+            actorId,
+            targetId: activityId,
+            targetType: 'ACTIVITY',
+            actionType: 'ACTIVITY_PARTICIPANT_REMOVED',
+            isSuccess: true,
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch(rethrowWriteConflict);
+  }
+
   async isAssigned(staffId: string, activityId: string) {
     return !!(await this.prisma.activities.findFirst({
       where: {

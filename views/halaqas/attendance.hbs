@@ -24,6 +24,8 @@
     {{#if canEdit}}{{> ui/alert message="سُجّل حضور هذا اليوم. يمكنك تعديل حالة أي طالب."}}{{else}}{{> ui/alert message="سُجّل حضور هذا اليوم."}}{{/if}}
   {{else if isFuture}}
     {{> ui/alert message="لا يمكن تسجيل حضور يوم لم يأتِ بعد." warning=true}}
+  {{else if isOutsideTerm}}
+    {{> ui/alert message="هذا اليوم خارج تواريخ الفصل. اختر يومًا ضمن الفصل لتسجيل الحضور." warning=true}}
   {{else}}{{#unless meetsOnDate}}
     {{> ui/alert message="اخترت يومًا لا تلتقي فيه الحلقة. اختر يوم لقاء لتسجيل الحضور." warning=true}}
   {{/unless}}{{/if}}
@@ -90,7 +92,7 @@
           {{else}}
             <li class="flex flex-col items-center gap-2 py-8 text-center text-sm text-slate-500">
               <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-400" aria-hidden="true">{{> ui/icon name="users"}}</span>
-              لا يوجد طلاب في هذه الحلقة بعد.
+              لا يوجد طلاب في الحلقة في هذا اليوم.
             </li>
           {{/each}}
         </ul>

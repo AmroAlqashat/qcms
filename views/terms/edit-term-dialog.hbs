@@ -1,0 +1,12 @@
+{{#> ui/dialog id="edit-term" icon="calendar" heading=heading description="يمكن تعديل تاريخي البداية والنهاية فقط."}}
+  <form action="/terms/{{term.id}}/edit" method="post" hx-post="/terms/{{term.id}}/edit" hx-target="find [data-form-message]" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="space-y-4">
+    {{> ui/csrf}}
+    <div data-form-message></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      {{> ui/field id="edit-term-start" name="startDate" label="تاريخ البداية" type="date" value=startDate required=true dir="ltr"}}
+      {{> ui/field id="edit-term-end" name="endDate" label="تاريخ النهاية" type="date" value=endDate required=true dir="ltr"}}
+    </div>
+    <p class="text-sm leading-7 text-slate-600">لا يمكن اختيار تواريخ تترك حضورًا مسجلًا خارج الفصل.</p>
+    <div class="flex flex-wrap gap-3">{{> ui/submit label="حفظ"}} {{> ui/cancel}}</div>
+  </form>
+{{/ui/dialog}}

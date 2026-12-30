@@ -31,6 +31,9 @@
         {{else}}
           <p class="text-sm text-slate-600">لا يوجد ولي أمر مسجّل.</p>
         {{/each}}
+        {{#if sentGuardian}}
+          <p class="mt-3 rounded-xl bg-[#fff4e0] p-3 text-sm leading-7 text-[#92600c]">كُتب في الطلب ولي أمر مختلف عن المحفوظ: <strong>{{sentGuardian.fullName}}</strong> · <bdi dir="ltr">{{sentGuardian.primaryPhone}}</bdi>. لم تتغير البيانات المحفوظة.</p>
+        {{/if}}
       </section>
       {{#if student.specialCaseNotes}}
         <section class="rounded-2xl border border-amber-200 bg-[#fff9ef] p-5">

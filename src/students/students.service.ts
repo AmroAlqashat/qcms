@@ -453,18 +453,28 @@ export class StudentsService {
     actorId: string,
     scope: ScopeType,
   ) {
+    const { linkGuardianId, ...data } = dto;
     await this.changeStudent(studentId, actorId, scope, async (tx) => {
       // The same phone is the same person: link them, don't add them twice.
+      const saved = await tx.guardians.findFirst({
+        where: { primaryPhone: dto.primaryPhone },
+        select: { id: true, fullName: true },
+      });
       const guardian =
-        (await tx.guardians.findFirst({
-          where: { primaryPhone: dto.primaryPhone },
-          select: { id: true },
-        })) ??
-        (await tx.guardians.create({ data: { ...dto }, select: { id: true } }));
+        saved ?? (await tx.guardians.create({ data, select: { id: true } }));
 
       const link = { studentId, guardianId: guardian.id };
       if (await tx.guardianStudentLinks.findFirst({ where: link }))
         throw new ConflictException('ولي الأمر مضاف لهذا الطالب مسبقًا');
+      if (
+        saved &&
+        linkGuardianId !== saved.id &&
+        plainAlef(saved.fullName) !== plainAlef(dto.fullName)
+      )
+        throw new ConflictException({
+          message: `هذا الرقم مسجل باسم ${saved.fullName}. هل تريد ربطه بالطالب؟`,
+          linkGuardianId: saved.id,
+        });
       await tx.guardianStudentLinks.create({ data: link });
     });
   }
@@ -833,17 +843,24 @@ export class StudentsService {
           async (tx) => {
             const existingIdentity = await tx.studentNatIds.findFirst({
               where: identity,
-              include: { student: true },
+              include: {
+                student: {
+                  include: { guardianLinks: { select: { guardian: true } } },
+                },
+              },
             });
 
             let studentId = existingIdentity?.student?.id;
+            let savedGuardians =
+              existingIdentity?.student?.guardianLinks.map(
+                ({ guardian }) => guardian,
+              ) ?? [];
 
             if (!studentId) {
               // A guardian we already have is linked as is: this form is public.
               const guardian =
                 (await tx.guardians.findFirst({
                   where: { primaryPhone: guardianPrimaryPhone },
-                  select: { id: true },
                 })) ??
                 (await tx.guardians.create({
                   data: {
@@ -851,8 +868,8 @@ export class StudentsService {
                     primaryPhone: guardianPrimaryPhone,
                     secondaryPhone: guardianSecondaryPhone,
                   },
-                  select: { id: true },
                 }));
+              savedGuardians = [guardian];
 
               const studentNatId = await tx.studentNatIds.create({
                 data: identity,
@@ -909,10 +926,19 @@ export class StudentsService {
                 },
               });
             }
+            // The public form never says it: only the staff see the difference.
+            const isSavedGuardian = savedGuardians.some(
+              (guardian) =>
+                guardian.primaryPhone === guardianPrimaryPhone &&
+                plainAlef(guardian.fullName) === plainAlef(guardianName.trim()),
+            );
             return tx.termRegistrations.create({
               data: {
                 studentId,
                 status: 'PENDING',
+                sentGuardian: isSavedGuardian
+                  ? null
+                  : `${guardianName.trim()} · ${guardianPrimaryPhone}`,
                 formAnswers: formAnswers as Prisma.InputJsonValue,
               },
             });
